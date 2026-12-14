@@ -20,7 +20,7 @@ uv sync --locked --no-dev --python 3.12
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install dist/google_media_mcp-1.3.0-py3-none-any.whl
+.venv/bin/python -m pip install dist/google_media_mcp-1.4.0-py3-none-any.whl
 .venv/bin/google-media-mcp doctor
 ```
 
@@ -48,7 +48,7 @@ agy usage --json
 .venv/bin/google-media-mcp set-key fal
 ```
 
-密钥保存在当前用户的 `~/.config/codex-google-media/` 中，文件分别为 `free-tts.key` 和 `fal-tts.key`，权限 0600。**这个目录与早期本机版本兼容，已有有效 fal 密钥会自动启用付费切换。** 想分开配置时，先设置 `GMM_CONFIG_DIR` 指向新的独立目录，并将同一环境变量传给 Codex 的 MCP 进程。要停用付费切换，将该目录下的 `fal-tts.key` 移出后再提交新任务。
+密钥保存在当前用户的 `~/.config/codex-google-media/` 中，分别为 `free-tts.key` 和 `fal-tts.key`（0600）。**仅保存密钥不会启用付费切换。** 用户授权后，单次传 `allow_paid_fallback: true`；已授权自动回退的本机可给 MCP 加 `GMM_ALLOW_PAID_FALLBACK=true`。单次传 `false` 始终禁用 fal 回退，即使本机默认启用。Google 计费档位仍需自行核实。
 
 ### 2. 在 Codex 注册
 
@@ -117,7 +117,7 @@ $google-tts 用 Charon 读“今天的海面很平静”，保存到 /home/me/�
 
 **图片**　使用 agy 登录态。检查五小时和每周共享额度，无法确认额度时停止。每次调用携带 `useG1Credits=false`，检测到 agy 自选计费提供方时停止。图片实际模型由 Google 选择，无法保证为 Nano Banana 3。CLI 的工具定义、产物目录和日志格式可能随版本变化。
 
-**语音**　每条任务先请求 Google，不在本机按分钟或日期记账。仅当 HTTP 429 同时带有 `rate_limit_exceeded`、`quota_exceeded`、`too_many_requests` 或标准 `RESOURCE_EXHAUSTED` 结构，且已配置 fal.ai 时，向 fal.ai 提交一次相同正文、音色和风格。其他错误均不会触发付费切换。网络中断后请先核对账单，避免重复提交。返回的 `estimated_usd` 按每千字符 0.045 美元估算，实际金额以 [fal.ai 账单和现价](https://fal.ai/models/google/gemini-3.8-flash-tts) 为准。
+**语音**　每条任务先请求 Google。仅当已授权 fal 回退、已配置密钥且 Google 返回明确的结构化限额 429 时，才向 fal.ai 提交一次相同正文、音色和风格。其他错误不触发回退。网络中断后请先核对账单，避免重复提交。返回的 `estimated_usd` 按每千字符 0.045 美元估算，实际金额以 [fal.ai 账单和现价](https://fal.ai/models/google/gemini-3.8-flash-tts) 为准。
 
 只发送允许交由相应供应商处理的内容。参考图、朗读文本和风格会离开本机，免费项目数据可能用于改进 Google 产品。使用可信的本机 MCP 客户端，妥善管理 agy 权限和本地文件。取消已提交的任务无法撤销已有用量或扣费。
 
@@ -128,6 +128,7 @@ $google-tts 用 Charon 读“今天的海面很平静”，保存到 /home/me/�
 | `GMM_AGY_PATH` | PATH 中的 agy，或 `~/.local/bin/agy` | 指定 agy 绝对路径 |
 | `GMM_AGY_MODEL` | `gemini-4-hydrogen-low` | agy 对话调度模型，按 `agy models` 选择 |
 | `GMM_PROXY` | 空 | 设置 Google、fal.ai 和 agy 使用的 HTTP 代理 |
+| `GMM_ALLOW_PAID_FALLBACK` | `false` | 仅设为 `true` 才默认允许 fal 回退，显式 `false` 优先 |
 | `GMM_CONFIG_DIR` | `~/.config/codex-google-media` | 密钥目录 |
 | `GMM_DATA_DIR` | `~/.local/share/google-media-mcp` | `jobs/` 存状态，`output/` 存文件 |
 | `GMM_INPUT_DIR` | `GMM_DATA_DIR/input` | 默认参考图目录 |

@@ -40,13 +40,15 @@ def reference_path(value: str) -> Path:
     return src
 
 
-def destination(value: str | None, kind: str) -> Path | None:
+def destination(value: str | None, kind: str, *, check_available: bool = True) -> Path | None:
     if value is None:
         return None
     path = local_path(value, config.OUTPUT)
     allowed = IMAGE_FORMATS if kind == "image" else {".wav": "WAV"}
     if path.suffix.lower() not in allowed:
         raise ValueError("输出文件需要包含扩展名，可用 " + "、".join(allowed))
+    if not check_available:
+        return path
     if os.path.lexists(path):
         raise ValueError(f"目标已存在，未覆盖，请另选文件名。{path}")
     try:

@@ -19,6 +19,7 @@ CONFIG = absolute_path("GMM_CONFIG_DIR", HOME / ".config/codex-google-media")
 JOBS = BASE / "jobs"
 INPUT = absolute_path("GMM_INPUT_DIR", BASE / "input")
 OUTPUT = absolute_path("GMM_OUTPUT_DIR", BASE / "output")
+ALLOW_PAID_FALLBACK = os.getenv("GMM_ALLOW_PAID_FALLBACK") == "true"
 KEY = CONFIG / "free-tts.key"
 FAL_KEY = CONFIG / "fal-tts.key"
 PROXY = os.getenv("GMM_PROXY") or None

@@ -89,13 +89,21 @@ def fal_tts(text, style, voice, reason, output_path=None):
     return result
 
 
-def tts(text: str, style: str = "", voice: str = "Charon", output_path: str | None = None) -> dict:
+def tts(
+    text: str,
+    style: str = "",
+    voice: str = "Charon",
+    output_path: str | None = None,
+    allow_paid_fallback: bool = False,
+) -> dict:
     """Render a WAV with the chosen Gemini voice and optional style."""
+    if type(allow_paid_fallback) is not bool:
+        raise ValueError("allow_paid_fallback 必须为布尔值。")
     if not text.strip() or len(text) > 4000 or len(style) > 300:
         raise ValueError("请输入 1 到 4000 字，风格描述最长 300 字。")
     destination(output_path, "tts")
     if not configured(KEY):
-        raise ValueError("语音未启用。请配置未关联结算账号的 Google AI Studio 免费项目专用密钥。")
+        raise ValueError("语音未启用。请配置 Google AI Studio 专用密钥并自行确认结算档位。")
     key = KEY.read_text().strip()
     if not key or not key.isascii() or not key.isprintable():
         raise ValueError("语音专用密钥无效。")
@@ -123,6 +131,8 @@ def tts(text: str, style: str = "", voice: str = "Charon", output_path: str | No
         raise ValueError("Google TTS 连接失败，未重试。") from None
     reason = limit_reason(res)
     if reason:
+        if not allow_paid_fallback:
+            raise ValueError(f"Google 超限 ({reason})；本次未授权 fal.ai 回退，未发送 fal 请求。")
         return fal_tts(text, style, voice, reason, output_path)
     if res.status_code != 200:
         raise ValueError(f"Google TTS 返回 HTTP {res.status_code}，已停止。")

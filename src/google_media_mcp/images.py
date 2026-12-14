@@ -1,5 +1,6 @@
 """Subscription-only image generation through the local Antigravity CLI."""
 
+import hashlib
 import io
 import json
 import os
@@ -61,8 +62,8 @@ def quotas():
     return buckets
 
 
-def stage_references(paths, work):
-    refs = []
+def stage_references(paths, work, expected=None):
+    refs, records = [], []
     if len(paths) > 3:
         raise ValueError("agy 一次最多接收 3 张参考图。")
     for index, name in enumerate(paths, 1):
@@ -76,7 +77,14 @@ def stage_references(paths, work):
             raise ValueError(f"参考图 {index} 需要本机普通文件，单张不超过 20 MiB。")
         dest = work / f"reference_{index}.png"
         try:
-            with Image.open(src, formats=["PNG", "JPEG", "WEBP"]) as im:
+            with src.open("rb") as stream:
+                original = stream.read(20 * 1024**2 + 1)
+            source_hash = hashlib.sha256(original).hexdigest()
+            if len(original) > 20 * 1024**2 or (
+                expected is not None and source_hash != expected[index - 1]
+            ):
+                raise ValueError("参考图在提交后已变化，未生图。")
+            with Image.open(io.BytesIO(original), formats=["PNG", "JPEG", "WEBP"]) as im:
                 if im.width * im.height > 25000000 or getattr(im, "is_animated", False):
                     raise ValueError("参考图须为 2500 万像素以内的静态图片。")
                 clean = ImageOps.exif_transpose(im).convert(
@@ -87,7 +95,13 @@ def stage_references(paths, work):
         except (OSError, Image.DecompressionBombError) as exc:
             raise ValueError(f"无法解码第 {index} 张参考图，请使用 JPG、PNG 或 WebP。") from exc
         refs.append(str(dest))
-    return refs
+        records.append({"source_sha256": source_hash, "staged_sha256": file_sha256(dest)})
+    return refs, records
+
+
+def file_sha256(path):
+    with Path(path).open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def verified_references(folder, refs):
@@ -121,11 +135,20 @@ def verified_references(folder, refs):
     return False
 
 
-def image(prompt, reference_images, aspect_ratio, image_name, work, output_path=None):
+def image(
+    prompt,
+    reference_images,
+    aspect_ratio,
+    image_name,
+    work,
+    output_path=None,
+    reference_hashes=None,
+    plan_id=None,
+):
     if not prompt.strip() or len(prompt) > 6000:
         raise ValueError("请提供 1 到 6000 字的图片描述。")
     destination(output_path, "image")
-    refs = stage_references(reference_images, work)
+    refs, records = stage_references(reference_images, work, reference_hashes)
     if min(quotas().values()) <= 0:
         raise ValueError("订阅额度已用完，请等待刷新。")
     controls = ("Set AspectRatio to " + aspect_ratio + ". ") if aspect_ratio else ""
@@ -188,10 +211,16 @@ def image(prompt, reference_images, aspect_ratio, image_name, work, output_path=
                     "height": size[1],
                     "reference_count": len(refs),
                 }
+                result["output_sha256"] = file_sha256(result["path"])
+                result["plan_id"] = plan_id
                 rw, rh = map(int, aspect_ratio.split(":"))
                 result["aspect_ratio_matched"] = abs(size[0] * rh / (size[1] * rw) - 1) < 0.03
                 if refs:
-                    result["references_verified"] = verified_references(folder, refs)
+                    result["references_verified"] = verified_references(folder, refs) and all(
+                        file_sha256(ref) == record["staged_sha256"]
+                        for ref, record in zip(refs, records, strict=True)
+                    )
+                    result["reference_hashes"] = records
                     if not result["references_verified"]:
                         result["warning"] = (
                             "未能核实所有参考图均已传入，请检查图片，勿自动重新生成。"

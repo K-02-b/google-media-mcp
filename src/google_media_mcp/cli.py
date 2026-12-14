@@ -32,7 +32,7 @@ def main() -> None:
     parser.add_argument("--version", action="version", version=version("google-media-mcp"))
     commands = parser.add_subparsers(dest="command")
     commands.add_parser("doctor", help="本机配置检查，不发起网络请求")
-    keys = commands.add_parser("set-key", help="交互式保存密钥。配置 fal 后 429 会触发付费调用")
+    keys = commands.add_parser("set-key", help="交互式保存密钥；仅配置 fal 不启用付费回退")
     keys.add_argument("provider", choices=["google", "fal"])
     from . import pixel
 
@@ -59,7 +59,7 @@ def main() -> None:
         )
     elif args.command == "set-key":
         if args.provider == "fal":
-            print("配置后，Google 明确超限时将向 fal.ai 发送正文、风格和音色并扣费。")
+            print("仅在已授权回退且 Google 明确超限时，才向 fal.ai 发送正文、风格和音色并扣费。")
         set_key(FAL_KEY if args.provider == "fal" else KEY)
     else:
         from .server import server

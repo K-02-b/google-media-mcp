@@ -55,7 +55,7 @@ def test_google_first_every_time(wav, monkeypatch, error):
         yield httpx.Response(200, content=wav)
 
     monkeypatch.setattr(httpx, "stream", download)
-    result = speech.tts("你好", "自然", "Kore", "语音示例.wav")
+    result = speech.tts("你好", "自然", "Kore", "语音示例.wav", allow_paid_fallback=True)
     assert result["path"] == str(config.OUTPUT / "语音示例.wav")
     assert (config.OUTPUT / "语音示例.wav").read_bytes() == wav
     assert result["provider"] == "fal.ai" and result["estimated_usd"] == 0.00009
@@ -91,7 +91,7 @@ def test_no_paid_retry(wav, monkeypatch, response):
     http = Mock(side_effect=[response])
     monkeypatch.setattr(httpx, "post", http)
     with pytest.raises(ValueError):
-        speech.tts("你好")
+        speech.tts("你好", allow_paid_fallback=True)
     assert http.call_count == 1
 
 
@@ -110,5 +110,16 @@ def test_fal_guardrails(wav, monkeypatch, state):
     monkeypatch.setattr(httpx, "post", http)
     monkeypatch.setattr(httpx, "stream", Mock(side_effect=AssertionError("unexpected download")))
     with pytest.raises(ValueError):
-        speech.tts("你好")
+        speech.tts("你好", allow_paid_fallback=True)
     assert http.call_count == (1 if state in ("missing", "permissions") else 2)
+
+
+def test_confirmed_quota_does_not_authorize_fal(wav, monkeypatch):
+    http = Mock(return_value=httpx.Response(429, json={"error": {"code": "quota_exceeded"}}))
+    monkeypatch.setattr(httpx, "post", http)
+    for args in ({}, {"allow_paid_fallback": False}):
+        with pytest.raises(ValueError, match="未授权"):
+            speech.tts("你好", **args)
+    assert http.call_count == 2 and all(
+        "googleapis.com" in call.args[0] for call in http.call_args_list
+    )

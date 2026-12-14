@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageChops, ImageDraw, ImageOps
 from test_pixel import cli
+from test_pixel import isolated_job_storage as isolated_job_storage
 from test_pixel import upstream as upstream
 
 from google_media_mcp import pixel, pixel_frames
@@ -112,8 +113,9 @@ def test_hd_import_render_two_sizes_and_no_overwrite(tmp_path, monkeypatch):
     assert "没有验证" in cli("hd-import", *base, "--result", task, code=2)
     result["references_verified"] = True
     pixel.write_json(task, {"status": "succeeded", "result": result})
-    receipt = cli("hd-import", *base, "--result", task)
-    assert receipt["referencesVerified"] and receipt["rawSha256"] == pixel.digest(raw)
+    assert "缺少本机 task_id" in cli("hd-import", *base, "--result", task, code=2)
+    receipt = cli("hd-import", *base, "--raw", raw.name)
+    assert receipt["referencesVerified"] is None and receipt["rawSha256"] == pixel.digest(raw)
     assert cli("hd-import", *base) == receipt
     assert cli("hd-import", *base, "--raw", raw.name) == receipt
     for size, code in [(512, 0), (1024, 3)]:
@@ -191,8 +193,22 @@ def test_hd_low_source_is_not_native_even_with_explicit_upscale(tmp_path):
     make_raw(raw, 256)
     _, qc = pixel_frames.normalized(raw, 512, 27, 32, "ff00ff", 40, True)
     assert qc["foregroundScale"] > 1
-    assert set(qc["qualityFlags"]) == {"sourceBelowTargetSize", "foregroundUpscaled"}
+    assert set(qc["qualityFlags"]) == {
+        "sourceBelowTargetSize",
+        "foregroundUpscaled",
+        "sourceForegroundTooSmall",
+    }
     assert not qc["technicalPass"] and not qc["nativeResolutionMet"]
+
+
+def test_hd_large_canvas_small_foreground(tmp_path):
+    raw = tmp_path / "tiny-subject.png"
+    image = Image.new("RGB", (1024, 1024), pixel_frames.MAGENTA)
+    ImageDraw.Draw(image).rectangle((500, 500, 566, 609), fill="blue")
+    image.save(raw)
+    _, qc = pixel_frames.normalized(raw, 1024, 58, 64, "ff00ff", 40, False)
+    assert qc["nativeCanvasResolutionMet"] and qc["sourceForegroundSize"] == [67, 110]
+    assert not qc["nativeResolutionMet"] and not qc["technicalPass"]
 
 
 def test_magenta_despill_only_changes_fringe():

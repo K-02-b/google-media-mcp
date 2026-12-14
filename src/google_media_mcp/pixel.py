@@ -160,6 +160,17 @@ def read_result(path: Path) -> dict:
     return result
 
 
+def resolve_result(args, root, slot):
+    from .binding import bound_result
+
+    if getattr(args, "task_id", None) is not None:
+        return bound_result(root, slot, args.task_id)
+    if args.result:
+        result = read_result(args.result.expanduser())
+        return bound_result(root, slot, result.get("task_id"), supplied=result)
+    return None
+
+
 def payload(
     ref1: Path, ref2: Path, target: Path, perspective: str, direction: str, arch: str
 ) -> dict:
@@ -380,11 +391,15 @@ def execute(args: argparse.Namespace) -> dict:
             raise ValueError("角色参考图不能与姿势卡相同。")
         if original.exists() or incoming.exists():
             raise ValueError("已有原图或输出；请继续导入/提取，勿重复生成。")
-        return payload(ref1, card, incoming, args.perspective, direction, arch)
+        from .binding import issue
+
+        return issue(
+            root, direction, payload(ref1, card, incoming, args.perspective, direction, arch)
+        )
     if args.action == "extract":
         return extract(checkout, root, direction, card, args.allow_low_scale, arch)
     # Import is explicit. Publish the original + receipt together, without replacing either.
-    result = read_result(args.result.expanduser()) if args.result else None
+    result = resolve_result(args, root, direction)
     raw = incoming
     if args.raw:
         candidate = args.raw.expanduser()
@@ -403,7 +418,7 @@ def execute(args: argparse.Namespace) -> dict:
     ):
         raise ValueError("MCP 报告的宽高比或尺寸与本地图片不一致。")
     verification = (
-        {"source": "mcp-reported", "referenceCount": 2, "referencesVerified": True}
+        {"source": "mcp-bound", "referenceCount": 2, "referencesVerified": True}
         if result
         else {"source": "manual", "referenceCount": None, "referencesVerified": None}
     )
@@ -419,6 +434,8 @@ def execute(args: argparse.Namespace) -> dict:
         stage = Path(work) / "import"
         stage.mkdir()
         shutil.copyfile(raw, stage / "original")
+        if result and digest(stage / "original") != result["output_sha256"]:
+            raise ValueError("导入期间原图已变化。")
         receipt = {
             "direction": direction,
             "raw": str(original),
@@ -426,6 +443,9 @@ def execute(args: argparse.Namespace) -> dict:
             "rawSha256": digest(stage / "original"),
             "ref2Sha256": digest(card),
             "referenceVerification": verification,
+            "bindingVerified": bool(result),
+            "planId": result["plan_id"] if result else None,
+            "taskId": result["task_id"] if result else None,
         }
         write_json(stage / "import.json", receipt)
         stage.rename(raw_dir)
@@ -468,6 +488,7 @@ def add_commands(commands) -> None:
             raw = cmd.add_mutually_exclusive_group()
             raw.add_argument("--raw", type=Path, help="已有原图（双参考未核实）")
             raw.add_argument("--result", type=Path, help="保存的 MCP 成功任务 JSON")
+            raw.add_argument("--task-id", help="本机已绑定计划的成功任务 ID")
         if action in {"import", "extract"}:
             cmd.add_argument("--allow-low-scale", action="store_true", help="仅探索；QC 仍不通过")
         add_frame_options(cmd, action)

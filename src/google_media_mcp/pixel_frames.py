@@ -18,7 +18,7 @@ from .pixel import (
     digest,
     media_image,
     read_image,
-    read_result,
+    resolve_result,
     upstream_file,
     validate_checkout,
     write_json,
@@ -166,30 +166,36 @@ def hd_plan(args, checkout, project, root, key):
         if args.direction in {"N", "NE"}
         else ""
     )
-    return {
-        "prompt": (
-            f"Create exactly ONE full-body high-resolution game sprite, facing {facing[args.direction]} "
-            f"in {camera} view, pose {args.frame} of the {args.cycle} cycle. "
-            "Image 1 is identity, proportions, outfit, and palette. Image 2 is the pose: "
-            "reproduce the limb positions and facing of that single mannequin, not its gray colors. "
-            "Center the whole character, leave a clean margin around head, hands and both feet. "
-            "Use flat solid #FF00FF from edge to edge, no magenta on the character, "
-            "no shadows, scenery, text, borders, or extra figures. "
-            "Use fine linework, refined costume textures and smooth, controlled contours. "
-            "Do not reproduce chunky low-resolution pixel blocks or draw a sheet."
-            f" Keep the same character design as Image 1.{back}"
-        ),
-        "reference_images": [str(ref), str(pose_file)],
-        "aspect_ratio": "1:1",
-        "output_path": str(incoming),
-    }
+    from .binding import issue
+
+    return issue(
+        root,
+        key,
+        {
+            "prompt": (
+                f"Create exactly ONE full-body high-resolution game sprite, facing {facing[args.direction]} "
+                f"in {camera} view, pose {args.frame} of the {args.cycle} cycle. "
+                "Image 1 is identity, proportions, outfit, and palette. Image 2 is the pose: "
+                "reproduce the limb positions and facing of that single mannequin, not its gray colors. "
+                "Center the whole character, leave a clean margin around head, hands and both feet. "
+                "Use flat solid #FF00FF from edge to edge, no magenta on the character, "
+                "no shadows, scenery, text, borders, or extra figures. "
+                "Use fine linework, refined costume textures and smooth, controlled contours. "
+                "Do not reproduce chunky low-resolution pixel blocks or draw a sheet."
+                f" Keep the same character design as Image 1.{back}"
+            ),
+            "reference_images": [str(ref), str(pose_file)],
+            "aspect_ratio": "1:1",
+            "output_path": str(incoming),
+        },
+    )
 
 
 def hd_import(args, root, key):
     dest = checked_child(root, "raw", key)
     original = checked_child(dest, "original")
     receipt_path = checked_child(dest, "import.json")
-    result = read_result(args.result.expanduser()) if args.result else None
+    result = resolve_result(args, root, key)
     if original.exists() and not (args.raw or result):
         return validated_raw(root, key)[1]
     raw = checked_child(root, "incoming", f"{key}.png")
@@ -207,7 +213,7 @@ def hd_import(args, root, key):
         )
     ):
         raise ValueError("HD 原图必须接近 1:1（误差 <3%），且与 MCP 的报告尺寸一致。")
-    verification = "mcp-reported" if result else "unknown"
+    verification = "mcp-bound" if result else "unknown"
     if original.exists():
         receipt = validated_raw(root, key)[1]
         if receipt["rawSha256"] == digest(raw) and (
@@ -221,6 +227,8 @@ def hd_import(args, root, key):
         stage = Path(work) / "raw"
         stage.mkdir()
         shutil.copyfile(raw, stage / "original")
+        if result and digest(stage / "original") != result["output_sha256"]:
+            raise ValueError("导入期间原图已变化。")
         receipt = {
             "direction": args.direction,
             "frame": args.frame,
@@ -229,6 +237,9 @@ def hd_import(args, root, key):
             "sourceSize": [width, height],
             "referenceVerification": verification,
             "referencesVerified": True if result else None,
+            "bindingVerified": bool(result),
+            "planId": result["plan_id"] if result else None,
+            "taskId": result["task_id"] if result else None,
             "modelVersion": result.get("model_version", "undisclosed") if result else "unknown",
             "localPoseSha256": digest(pose_file) if pose_file.is_file() else None,
         }
@@ -313,6 +324,9 @@ def normalized(raw, size, foot_y, cell, background, tolerance, allow_upscale):
     ]  # y is the lower edge of the last opaque pixel
     pad = round(size * 0.06)
     contain = min((size - 2 * pad) / fg.width, (anchor[1] - pad) / fg.height)
+    foreground_met = fg.height >= (anchor[1] - pad) * 0.5 and fg.width >= size * 0.10
+    if not foreground_met:
+        flags.append("sourceForegroundTooSmall")
     scale = contain if allow_upscale else min(1.0, contain)
     if scale > 1:
         flags.append("foregroundUpscaled")
@@ -332,7 +346,10 @@ def normalized(raw, size, foot_y, cell, background, tolerance, allow_upscale):
         "sourceForegroundBounds": list(bbox),
         "renderedForegroundBounds": list(canvas.getchannel("A").getbbox()),
         "foregroundScale": scale,
-        "nativeResolutionMet": min(rgba.size) >= size and scale <= 1,
+        "nativeCanvasResolutionMet": min(rgba.size) >= size,
+        "sourceForegroundSize": [bbox[2] - bbox[0], bbox[3] - bbox[1]],
+        "foregroundResolutionMet": foreground_met,
+        "nativeResolutionMet": min(rgba.size) >= size and foreground_met and scale <= 1,
         "backgroundKeyApplied": keyed,
         "qualityFlags": flags,
         "technicalPass": not flags,
@@ -503,6 +520,7 @@ def add_frame_options(parser, action):
         inputs = parser.add_mutually_exclusive_group()
         inputs.add_argument("--raw", help="已有 PNG/JPEG/WebP 文件名或本机绝对路径")
         inputs.add_argument("--result", type=Path, help="完整 MCP 成功 JSON 或 result 对象")
+        inputs.add_argument("--task-id", help="本机已绑定计划的成功任务 ID")
     if action in {"hd-render", "hd-assemble"}:
         parser.add_argument("--size", type=int, choices=SIZES, required=True)
     if action == "hd-render":

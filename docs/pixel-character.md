@@ -4,7 +4,7 @@
 
 ## 安装
 
-在源码根目录执行 `uv sync --locked --extra pixel`，或在自己的虚拟环境中执行 `python -m pip install 'dist/google_media_mcp-1.3.0-py3-none-any.whl[pixel]'`。`pixel` extra 给旧版 2×4 卡的拆帧和组装提供 NumPy，不是基础 MCP、像素导出或 HD 子命令的必装依赖。
+在源码根目录执行 `uv sync --locked --extra pixel`，或在自己的虚拟环境中执行 `python -m pip install 'dist/google_media_mcp-1.4.0-py3-none-any.whl[pixel]'`。`pixel` extra 给 2×4 卡的拆帧和组装提供 NumPy，不是基础 MCP、像素导出或 HD 子命令的必装依赖。
 
 需要始终使用 [nb3-pixel-character-craft 固定版本](https://github.com/cayden970207/nb3-pixel-character-craft/tree/8cacabad295844f3895642c331fbdcb8c5fbe552)。单独下载该版本的 [ZIP](https://github.com/cayden970207/nb3-pixel-character-craft/archive/8cacabad295844f3895642c331fbdcb8c5fbe552.zip) 并解压，或用 Git 独立检出。保留 `LICENSE`、原始工具和姿势卡目录结构，将含 `LICENSE` 的目录放到 `${XDG_DATA_HOME:-$HOME/.local/share}/codex-google-media/nb3-pixel-character-craft`，或每次用 `--upstream /path/to/nb3` 指定。CLI 按内置 SHA-256 核对该体型的全部单次姿势卡、许可证和实际运行的上游脚本；不要求 `.git`，不下载、不修改上游。请勿把上游目录放进要公开提交的项目。
 
@@ -19,6 +19,12 @@ cp -Rn skills/google-pixel-character "$pixel_skill_dir/"
 重开 Codex 会话。需要生图时另按 [README](../README.md) 安装和注册现有 MCP。只处理原图时不需要登录 agy 或安装 Skill。`heroic_128` 的 `h0/h1`、NPC 动作、自定义卡、Starter 换装和上游 Viewer 不在适配范围内，参见上游独立文档。
 
 ## 先做一个方向
+
+在 Codex 中优先用 MCP：`google_pixel` 支持 `plan/import/extract/assemble/export`，`google_pixel_hd` 支持 `plan/import/render/assemble`。两者共用 `project`、`perspective`、`archetype`（默认 `studio_64`）、`cycle`（默认 `walk`）和可选 `upstream`。`project` 是绝对项目路径，或 `GMM_DATA_DIR/pixel-projects` 下的单独项目名。参数组合由 schema 按 action 限定，所有角色工具都离线。
+
+例如 `google_pixel(action="plan", project="hero", perspective="iso8", direction="SE", ref1="hero.png")`。仅在用户确认后把返回对象原样传给 `google_image`（包括 `plan_id`），查询任务成功后用 `google_pixel(action="import", project="hero", perspective="iso8", direction="SE", task_id="…")`。HD 做法相同，但 `plan`、`import` 和 `render` 需要 `frame`，`render` 和 `assemble` 需要 `size`。`export` 使用 `size` 或整数 `scale`，可选单个方向和帧；CLI 支持重复指定多个。验收时看 `technicalPass` 和视觉质量，MCP 不会因为 QC 不通过而丢弃预览报告。
+
+每个项目方向（HD 为方向和帧）绑定一份计划，固定提示、引用顺序、角色和姿势卡散列；如需更换，用独立项目。导入核对本机任务、绑定的槽位、预处理前后参考图记录和最终文件 SHA-256。CLI 的 `--task-id` 和 `--result` 同样要求真实本机记录，并与 MCP 使用同一 `GMM_DATA_DIR`；历史任务或外部原图走显式 `--raw`，标为未绑定。计划自带幂等身份，失败先检查原任务和产物，不要自动重发。以下为相同流程的 CLI 示例。
 
 下面假定 CLI 已装在当前项目的 `.venv`。角色图请使用你有权使用的、已目检确认的静态 PNG/JPEG/WebP；可另从上游了解 Starter 流程。选择 `iso8` 先试 `SE`，`topdown4` 先试 `S`。
 
@@ -87,7 +93,7 @@ HD 同样支持三体型、两视角和 `walk`/`run`/`idle`。先定稿一张清
 
 原始字节保存到 `hd/raw/SE_01/original`。渲染默认将纯品红背景变透明，并只在贴近键色的 4 像素轮廓带内抑制溢色：靠近轮廓的两像素修正最强，向内递减；红蓝必须同时明显高于绿，不改变前景内部或已有透明 PNG 的颜色、遮罩。随后等比缩放且不放大前景，保持边距，并将前景下边界与固定脚底锚点对齐。单帧结果如 `hd/frames/512/SE_01/frame.png`，同目录 `qc.json` 记录原尺寸、边界、实际缩放及质检。可用 `--background 00ff00` 换背景键色或 `--background none` 保留已有透明度；`--tolerance 0..64` 调整去色范围。轮廓本身是品红或背景不均时，建议分别在浅、深底上目检。
 
-例如 768×768 原图可无放大输出 512，但导出的 1024 即使只是透明留边也不算原生 1024，QC 会失败。`--allow-upscale` 仅允许预览时放大前景，报告如实标记放大，技术 QC 不通过时保存诊断文件并退出 3。达到目标原图尺寸不代表角色真有同等细节；检查内容、比例和动作后再决定是否复用。原图、渲染和图集不覆盖，重复渲染同一帧同一参数可直接恢复；换试验请用新项目。
+例如 768×768 原图可无放大输出 512，但导出的 1024 即使只是透明留边也不算原生 1024。QC 分别报告 `nativeCanvasResolutionMet`、`sourceForegroundSize`、`foregroundResolutionMet` 和 `foregroundScale`。前景至少需达到可用角色高度的一半，且宽度不小于目标边长的 10%；1024 画布内仅 67×110 的角色不通过。`--allow-upscale` 仅供预览。CLI 技术 QC 不通过时保留诊断文件并退出 3。满足尺寸检查也不代表角色有足够细节，仍需目检。原图、渲染和图集不覆盖；旧渲染的 QC 不会自动更新，可用保留的原图在新项目离线重查。
 
 只要单帧不需要跑整套。全套按已批准的范围串行调用：`iso8` 5 个源方向 × 8 帧，最多 40 次；`topdown4` 3 个源方向 × 8 帧，最多 24 次（均不含新角色图）。逐张等原任务完成，先导入再做下一帧，绝不自动重发。所有源方向的 8 帧已针对同一尺寸渲染后运行：
 

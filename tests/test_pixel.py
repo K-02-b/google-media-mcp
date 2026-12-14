@@ -11,6 +11,11 @@ from PIL import Image, ImageChops, ImageOps
 from google_media_mcp import pixel
 
 
+@pytest.fixture(autouse=True)
+def isolated_job_storage(tmp_path, monkeypatch):
+    monkeypatch.setenv("GMM_DATA_DIR", str(tmp_path / "data"))
+
+
 @pytest.fixture(scope="module")
 def upstream():
     path = os.environ.get("GMM_TEST_PIXEL_UPSTREAM")
@@ -60,24 +65,8 @@ def test_full_cycle(upstream, tmp_path, perspective, sources, mirrors, pilot):
             assert "no eyes or face" in plan["prompt"]
         # Use the pinned CC0 pose card as an ideal synthetic raw, not a claim of cloud generation.
         raw = Path(plan["reference_images"][1])
-        task_file = tmp_path / "result.json"
-        task_file.write_text(
-            json.dumps(
-                {
-                    "status": "succeeded",
-                    "result": {
-                        "path": str(raw),
-                        "width": 2160,
-                        "height": 1620,
-                        "aspect_ratio_matched": True,
-                        "reference_count": 2,
-                        "references_verified": True,
-                    },
-                }
-            )
-        )
-        receipt = cli("import", *options, "--result", task_file)
-        assert receipt["referenceVerification"]["referencesVerified"] is True
+        receipt = cli("import", *options, "--raw", raw)
+        assert receipt["referenceVerification"]["referencesVerified"] is None
         assert Path(receipt["raw"]).read_bytes() == raw.read_bytes()
         assert cli("import", *options) == receipt
         assert "勿重复生成" in cli("plan", *options, "--ref1", ref1, code=2)
