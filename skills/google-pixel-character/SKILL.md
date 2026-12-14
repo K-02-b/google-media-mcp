@@ -1,6 +1,6 @@
 ---
 name: google-pixel-character
-description: Create or recover sprite sheets and 512×512 / 1024×1024 transparent single frames (像素角色、高清单帧、八方向、俯视四方向). Use offline nearest-neighbor pixel export for existing art, or HD per-frame generation with ordered character/pose references, pilot approval, and QC.
+description: 制作像素角色行走图集，支持八方向、俯视四方向、512/1024 像素导出和高清逐帧生图。
 ---
 
 # Google Pixel Character

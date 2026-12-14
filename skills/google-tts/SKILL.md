@@ -1,6 +1,6 @@
 ---
 name: google-tts
-description: 使用 Google Media MCP 的 Gemini 语音合成朗读文本、制作 Charon 或其他预置音色的旁白，按本机文件名或完整路径保存 WAV。适用于用户选择 Google TTS 或明确调用此技能。
+description: 用 Google TTS 合成朗读或旁白，支持 Charon 等音色并保存为 WAV。
 ---
 
 # Google 语音

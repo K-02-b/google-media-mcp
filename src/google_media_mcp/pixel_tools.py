@@ -115,7 +115,7 @@ async def google_pixel(
     size: Size | None = None,
     scale: int | None = None,
 ) -> dict:
-    """离线像素角色。plan(direction, ref1) 返回可直接给 google_image 的 4:3 参数；import(direction, task_id 或 raw) 保留原图；extract(direction) 拆帧；assemble() 镜像组装；export(size=512/1024 或整数 scale，可选 direction/frame) 最近邻导出，不增加细节。import/extract 可显式 allow_low_scale 仅预览。除 plan 外返回文件路径、来源或 QC。project 为项目名或绝对路径。不会生图。"""
+    """离线规划、拆帧、组装和导出像素角色，放大不增细节。将 plan 结果原样交给 google_image。"""
     return await asyncio.to_thread(
         perform,
         action,
@@ -154,7 +154,7 @@ async def google_pixel_hd(
     tolerance: int | None = None,
     allow_upscale: bool | None = None,
 ) -> dict:
-    """离线高清角色。plan(direction, frame, ref1) 给 google_image 的 1:1 双参考参数；import(direction, frame, task_id 或 raw) 不生图；render(direction, frame, size=512/1024) 透明化与脚底对齐，可选 background/tolerance，放大仅预览；assemble(size) 须已渲染全部源帧。返回参数或路径及 QC；目检不可省略。"""
+    """离线规划高清单帧、渲染透明图并组装图集。将每帧 plan 结果原样交给 google_image 生图。"""
     return await asyncio.to_thread(
         perform,
         "hd-" + action,

@@ -49,10 +49,29 @@ async def call(client, name, **params):
     return json.loads(reply.content[0].text)
 
 
+def test_skill_descriptions_are_brief():
+    skills = Path(__file__).resolve().parents[1] / "skills"
+    for name in ("google-image", "google-tts", "google-pixel-character"):
+        _, metadata, _ = (skills / name / "SKILL.md").read_text(encoding="utf-8").split("---", 2)
+        descriptions = [
+            line.removeprefix("description:").strip()
+            for line in metadata.splitlines()
+            if line.startswith("description:")
+        ]
+        assert len(descriptions) == 1 and 0 < len(descriptions[0]) <= 75, name
+
+
 async def exercise(params):
     async with session(params) as client:
         tools = (await client.list_tools()).tools
         assert all(tool.inputSchema["additionalProperties"] is False for tool in tools)
+        for tool in tools:
+            limit = (
+                35
+                if tool.name.startswith("google_media_") or tool.name == "google_tts_voices"
+                else 75
+            )
+            assert tool.description and len(tool.description) <= limit, tool.name
         assert {item.name for item in tools} == {
             "google_image",
             "google_tts",

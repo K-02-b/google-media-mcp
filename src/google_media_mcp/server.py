@@ -138,7 +138,7 @@ async def google_image(
     plan_id: str | None = None,
     idempotency_key: str | None = None,
 ) -> dict:
-    """用 agy 生成图片，返回 task_id、status、request_hash、next。按序最多 3 张本机参考图；支持文件名/绝对路径。仅请求比例，不支持 size/model。角色 plan 参数原样传入；成功结果含实际尺寸、参考及输出 SHA-256。generate_image 为隐藏兼容别名。"""
+    """用 agy 订阅额度生图或改图，返回任务 ID。角色计划参数原样传入。"""
     if not prompt.strip() or len(prompt) > 6000 or len(reference_images or []) > 3:
         raise ValueError("请提供 1 到 6000 字的描述和最多 3 张参考图。")
     if image_name is not None and (
@@ -210,7 +210,7 @@ async def google_tts(
     allow_paid_fallback: Annotated[bool, Field(strict=True)] = ALLOW_PAID_FALLBACK,
     idempotency_key: str | None = None,
 ) -> dict:
-    """Gemini TTS，返回任务 ID；先用 Google，计费档位未知。只有 allow_paid_fallback=true、Google 明确 429 且已配置 fal 才会付费转发。false 绝对禁用；省略使用 schema 所示本机默认。google_tts_charon 为隐藏兼容别名。"""
+    """语音默认 Charon，Google 计费档位未知。仅在已授权、Google 明确超限且已配置时回退到付费 fal.ai。"""
     if not text.strip() or len(text) > 4000 or len(style) > 300:
         raise ValueError("正文限 1 到 4000 字，风格描述限 300 字。")
     name = (voice or "").strip().casefold()
@@ -246,13 +246,13 @@ async def google_tts_charon(
 
 @server.tool()
 async def google_tts_voices() -> dict:
-    """列出 30 个预置音色及风格，完全离线。"""
+    """离线列出预置语音音色及风格。"""
     return {"default": "Charon", "voices": VOICES}
 
 
 @server.tool()
 async def google_media_task(task_id: str, wait_seconds: int = 0) -> dict:
-    """查询任务，成功时 result.path 是本地文件。可等 0 到 30 秒。运行中请勿重新提交。"""
+    """查询任务状态与产物路径。进行中请勿重提。"""
     end = time.monotonic() + max(0, min(30, wait_seconds))
     while True:
         info = read_state(task_id)
@@ -263,7 +263,7 @@ async def google_media_task(task_id: str, wait_seconds: int = 0) -> dict:
 
 @server.tool()
 async def google_media_cancel(task_id: str) -> dict:
-    """取消排队或运行中的本地任务。已发出的请求可能计入额度或费用。"""
+    """取消本地任务。已发出的请求仍可能计入额度或费用。"""
     info = read_state(task_id)
     if info["status"] in ACTIVE:
         path = JOBS / (info["task_id"] + ".cancel")
@@ -284,7 +284,7 @@ async def google_media_tasks(
     idempotency_key: str | None = None,
     request_hash: str | None = None,
 ) -> dict:
-    """列出最近任务或按 task_id、idempotency_key、request_hash 查询；不返回请求正文。"""
+    """列出最近任务，或按标识找回任务。"""
 
     def recent():
         import json
@@ -310,5 +310,5 @@ async def google_media_tasks(
 
 @server.tool()
 async def google_media_status() -> dict:
-    """查询 agy 订阅剩余比例、Google 和 fal.ai 语音配置，不查语音计费档位或余额。"""
+    """查询生图额度和语音配置。不核实语音计费。"""
     return await asyncio.to_thread(status)

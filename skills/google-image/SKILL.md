@@ -1,6 +1,6 @@
 ---
 name: google-image
-description: 使用 Google Media MCP 的 agy / Nano Banana 生图、改图或合成多张本地参考图，并按文件名或绝对路径保存。适用于用户选择 Google 生图或明确调用此技能。
+description: 用 Google 生图或改图，支持多张本地参考图和保存路径。
 ---
 
 # Google 生图
