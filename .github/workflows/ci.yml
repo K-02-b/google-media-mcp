@@ -12,9 +12,6 @@ jobs:
         include:
           - os: windows-latest
             python: '3.12'
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v7
@@ -40,9 +37,24 @@ jobs:
           $Extracted = Join-Path $env:RUNNER_TEMP 'google-media-release'
           $Install = Join-Path $env:RUNNER_TEMP 'google-media-installed'
           $env:GMM_DATA_DIR = Join-Path $env:RUNNER_TEMP 'google-media-doctor-data'
+          $env:CODEX_HOME = Join-Path $env:RUNNER_TEMP 'google-media-test-codex'
+          $MockBin = Join-Path $env:RUNNER_TEMP 'google-media-mock-bin'
+          New-Item -ItemType Directory -Path $MockBin | Out-Null
+          $env:PATH = "$MockBin;$env:PATH"
+          @'
+          if ($args[0] -eq 'mcp' -and $args[1] -eq 'list') { '[]'; exit 0 }
+          if ($args.Count -ne 7 -or ($args[0..5] -join ' ') -ne 'mcp add google_media --env GMM_ALLOW_PAID_FALLBACK=false --') { exit 2 }
+          if (-not (Test-Path -LiteralPath $args[6] -PathType Leaf)) { exit 3 }
+          New-Item -ItemType File -Path (Join-Path $env:CODEX_HOME 'registered') | Out-Null
+          exit 0
+          '@ | Set-Content -LiteralPath (Join-Path $MockBin 'codex.ps1') -Encoding ASCII
           Expand-Archive -LiteralPath 'dist/google-media-mcp-1.5.0.zip' -DestinationPath $Extracted
-          & (Join-Path $Extracted 'google-media-mcp-1.5.0/scripts/install-windows.ps1') -InstallDir $Install -WithPixel
+          & (Join-Path $Extracted 'google-media-mcp-1.5.0/scripts/install-windows.ps1') -InstallDir $Install -WithPixel -InstallSkills -RegisterCodex
           if ((& (Join-Path $Install 'Scripts/google-media-mcp.exe') --version) -ne '1.5.0') { throw 'Wrong installed version' }
+          if (-not (Test-Path -LiteralPath (Join-Path $env:CODEX_HOME 'registered'))) { throw 'Registration not verified' }
+          foreach ($Skill in @('google-image', 'google-tts', 'google-pixel-character')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $env:CODEX_HOME "skills/$Skill/SKILL.md"))) { throw "Missing Skill: $Skill" }
+          }
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows'
         with:

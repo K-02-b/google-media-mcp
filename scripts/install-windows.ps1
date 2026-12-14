@@ -50,7 +50,8 @@ if ($RegisterCodex) {
     if ($Entries | Where-Object { $_.name -eq $McpName }) { throw "MCP entry already exists: $McpName" }
     $CodexArgs = @('mcp', 'add', $McpName, '--env', 'GMM_ALLOW_PAID_FALLBACK=false')
     if ($AgyPath) { $CodexArgs += @('--env', "GMM_AGY_PATH=$AgyPath") }
-    & $Codex @CodexArgs -- $Launcher
+    $CodexArgs += @('--', $Launcher)
+    & $Codex @CodexArgs
     if ($LASTEXITCODE -ne 0) { throw 'Codex MCP registration failed.' }
 }
 Write-Host "Installed: $Launcher"

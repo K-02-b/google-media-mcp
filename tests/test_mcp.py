@@ -157,7 +157,13 @@ async def exercise(params):
         )["status"] == "cancelled"
 
 
-def test_stdio_reconnect_and_cancel(tmp_path):
+def test_stdio_reconnect_and_cancel(tmp_path, monkeypatch):
+    if os.name == "nt":
+        from mcp.os.win32 import utilities
+
+        # Model a launcher that lets detached supervisors survive connection closure.
+        # The SDK's optional kill-on-close job deliberately kills all descendants.
+        monkeypatch.setattr(utilities, "_create_job_object", lambda: None)
     agy = fake_provider(tmp_path)
     env = {
         "HOME": str(tmp_path),

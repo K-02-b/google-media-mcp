@@ -24,6 +24,8 @@ codex mcp add google_media --env GMM_ALLOW_PAID_FALLBACK=false -- $GmmExe
 
 任务及默认输入、输出位于 `%LOCALAPPDATA%\google-media-mcp`，密钥默认位于 `%APPDATA%\codex-google-media`。自定义路径要同时传给在命令行运行的 CLI 和 Codex 的 MCP 配置。Windows 支持带中文和空格的文件名及绝对路径，例如 `C:\作品 目录\旁白.wav`；JSON 中反斜杠需写为 `\\`，也可用 `C:/作品 目录/旁白.wav`。避免设备名、盘符相对地址和仅有反斜杠的根相对地址。
 
+如果启动 MCP 的客户端明确在断开时终止整棵 Windows 进程树，活动任务也会被中止；重连后从本地状态检查任务和产物，不要直接重发。普通的仅关闭 stdio 连接不会取消任务。
+
 用 `& $GmmExe set-key google` 交互设置 Google 密钥；Windows 依赖用户目录 ACL，不检查 POSIX 模式位。不要把密钥放进共享目录。付费 fal 回退新安装默认关闭，Google 计费档位仍需自行核实。
 
 ### 可选：安装固定版像素姿势卡
