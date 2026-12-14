@@ -26,6 +26,31 @@ if WINDOWS:
     kernel.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
     kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
 
+    class Overlapped(ctypes.Structure):
+        _fields_ = [
+            ("internal", ctypes.c_size_t),
+            ("internal_high", ctypes.c_size_t),
+            ("offset", wintypes.DWORD),
+            ("offset_high", wintypes.DWORD),
+            ("event", wintypes.HANDLE),
+        ]
+
+    kernel.LockFileEx.argtypes = (
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.POINTER(Overlapped),
+    )
+    kernel.UnlockFileEx.argtypes = (
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.POINTER(Overlapped),
+    )
+
     class BasicLimits(ctypes.Structure):
         _fields_ = [
             ("process_time", ctypes.c_int64),
@@ -53,15 +78,28 @@ else:
 @contextmanager
 def file_lock(path, check=None):
     with path.open("a+b") as stream:
+        if WINDOWS:
+            handle = msvcrt.get_osfhandle(stream.fileno())
+            region = Overlapped()
+            while True:
+                if check:
+                    check()
+                if kernel.LockFileEx(handle, 3, 0, 1, 0, ctypes.byref(region)):
+                    break
+                error = ctypes.get_last_error()
+                if error != 33:  # ERROR_LOCK_VIOLATION: another supervisor owns the byte
+                    raise ctypes.WinError(error)
+                time.sleep(0.1)
+            try:
+                yield
+            finally:
+                kernel.UnlockFileEx(handle, 0, 1, 0, ctypes.byref(region))
+            return
         while True:
             if check:
                 check()
             try:
-                if WINDOWS:
-                    stream.seek(0)
-                    msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
-                else:
-                    fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
             except OSError as exc:
                 if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
