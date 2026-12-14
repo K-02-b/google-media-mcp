@@ -67,6 +67,8 @@ GitHub Actions 固定上游版本，用 CC0 卡作为可重复的离线输入跑
 
 ### 真实生图记录
 
-用原已部署的 Google Media MCP v1.1.0 经 agy（`useG1Credits=false`）先生成一张 1024×1024 原创角色参考图，再分别生成 `studio_64 iso8 walk` 的 `S/SE/E/NE/N`。五张原图均为 **1152×864**，MCP 均报告 `reference_count=2`、`references_verified=true` 和 `aspect_ratio_matched=true`；实际生成模型未披露（`model_version=undisclosed`）。
+用原已部署的 Google Media MCP v1.1.0 经 agy（`useG1Credits=false`）和定制提示完成 9 次真实生图：一张 1024×1024 原创角色参考图、五张 `studio_64` 姿势图、三张 `chibi_32` 姿势图。两组使用同一张角色参考图，未走 fal 或绑定付费。八张姿势原图均为 **1152×864**，MCP 均报告 `reference_count=2`、`references_verified=true` 和 `aspect_ratio_matched=true`；实际生成模型未披露（`model_version=undisclosed`）。随后从公开提交 [`832074b`](https://github.com/K-02-b/google-media-mcp/commit/832074bebfd8af5513e11f165b37932774320479) 安装 v1.2.0 `[pixel]` 回放真实任务 JSON；另行核对 `plan` 的参数和引用顺序，未重复生图。
 
-用固定版上游 `extract_nb3_strip.py --layout auto` 加 `assemble_sheet.py --emit-meta` 直接处理，没有稳定化或手工修图，得到 512×512 透明 PNG（五个源方向、三个镜像方向，共 64 帧）。上游组装 QC 报告 `pass=true`，空帧、裁切均为 0，`floatingFootRows=[]`；最大上下起伏 3 px、颈部剪切 2 px、头部中心抖动 2 px、头部像素变化 33.81%。这个 `pass` 只代表上游组装检查通过：对 180×135 网格而言生图只有 **6.4×**，低于本适配器的 10× 门槛，用 `--allow-low-scale` 才能做预览，不能视为整体技术质检通过。
+**`chibi_32 topdown4 walk`：整体技术质检通过。** 对 104×78 网格而言，实测为 **11.08×**。三张原图分别经 `import --result`、`extract` 和 `assemble`，由 `S/E/N` 加逐帧镜像的 `W` 组成 256×128 RGBA 图集，共 32 帧（每帧 32×32）。`technicalPass=true`、`qc.pass=true`，退出码 0；空帧、触边和浮脚均为 0。最大上下起伏 2 px、头部中心偏移 1 px，头部像素变化 35.66%，仍有头部像素抖动提示，需要目检。
+
+**`studio_64 iso8 walk`：已产出预览，整体技术质检不通过。** `S/SE/E/NE/N` 五张图对 180×135 网格而言为 **6.4×**，默认 `import` 拒绝并退出 2。对 `import` 和 `extract` 显式使用 `--allow-low-scale` 后，组装得到 512×512 透明 PNG（含三个镜像方向，共 64 帧），与直接运行固定版上游拆帧、组装的结果逐像素一致，均未稳定化或手工修图。上游组装报告 `qc.pass=true`，空帧、裁切均为 0，`floatingFootRows=[]`；最大上下起伏 3 px、颈部剪切 2 px、头部中心抖动 2 px、头部像素变化 33.81%。因未达 10×，v1.2.0 总体报告为 `technicalPass=false`，组装退出码 3。
