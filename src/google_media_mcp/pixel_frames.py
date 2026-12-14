@@ -248,7 +248,9 @@ def validated_raw(root, key):
 def mask_foreground(source, background, tolerance):
     rgba = source.convert("RGBA")
     alpha = rgba.getchannel("A")
-    if background == "none":
+    if background == "none" or (
+        background == "ff00ff" and source.format == "PNG" and alpha.getextrema()[0] == 0
+    ):
         return rgba, alpha, False
     key = tuple(bytes.fromhex(background.removeprefix("#")))
     diff = ImageChops.difference(rgba.convert("RGB"), Image.new("RGB", rgba.size, key))
@@ -256,22 +258,38 @@ def mask_foreground(source, background, tolerance):
     distance = ImageChops.lighter(ImageChops.lighter(r, g), b)
     mask = distance.point([0 if i <= tolerance else 255 for i in range(256)])
     alpha = ImageChops.multiply(alpha, mask)
-    # JPEG chroma can bleed across the key. Only touch a one-pixel edge band with
-    # substantial, balanced red and blue excess; leave interior colors unchanged.
-    if background == "ff00ff" and mask.getextrema()[0] == 0:
-        edge = ImageChops.subtract(alpha, alpha.filter(ImageFilter.MinFilter(3)))
-        red, green, blue, _ = rgba.split()
-        excess = ImageChops.subtract(ImageChops.darker(red, blue), green)
-        balanced = ImageChops.difference(red, blue).point(
-            [255 if i < 36 else 0 for i in range(256)]
-        )
-        amount = excess.point([min(48, max(0, i - 24)) for i in range(256)])
-        amount = ImageChops.multiply(ImageChops.multiply(amount, balanced), edge)
-        rgba = Image.merge(
-            "RGBA",
-            (ImageChops.subtract(red, amount), green, ImageChops.subtract(blue, amount), alpha),
-        )
-    return rgba, alpha, mask.getextrema()[0] == 0
+    keyed = mask.getextrema()[0] == 0
+    if background == "ff00ff" and keyed:
+        rgba = despill_magenta(rgba, alpha, mask)
+    return rgba, alpha, keyed
+
+
+def despill_magenta(rgba, alpha, mask):
+    """Reduce joint red/blue excess only near pixels removed by the key."""
+    # The first two pixels get full strength, then taper over two more pixels.
+    inner = mask.filter(ImageFilter.MinFilter(5))
+    middle = mask.filter(ImageFilter.MinFilter(7))
+    outer = mask.filter(ImageFilter.MinFilter(9))
+    weight = ImageChops.add(
+        ImageChops.subtract(mask, inner),
+        ImageChops.add(
+            ImageChops.subtract(inner, middle).point([round(v * 0.8) for v in range(256)]),
+            ImageChops.subtract(middle, outer).point([round(v * 0.6) for v in range(256)]),
+        ),
+    )
+    red, green, blue, _ = rgba.split()
+    weak = ImageChops.subtract(ImageChops.darker(red, blue), green)
+    gap = ImageChops.difference(red, blue)
+    # If one channel dominates, require more excess in the weaker channel.
+    # Subtracting the same amount from R/B preserves their difference (red/blue identity).
+    gate = ImageChops.subtract(weak, gap.point([v // 2 + 22 for v in range(256)]))
+    strength = gate.point([min(255, v * 8) for v in range(256)])
+    excess = weak.point([max(0, v - 18) for v in range(256)])
+    amount = ImageChops.multiply(excess, ImageChops.multiply(strength, weight))
+    amount = ImageChops.multiply(amount, alpha.point([0] + [255] * 255))
+    return Image.merge(
+        "RGBA", (ImageChops.subtract(red, amount), green, ImageChops.subtract(blue, amount), alpha)
+    )
 
 
 def normalized(raw, size, foot_y, cell, background, tolerance, allow_upscale):

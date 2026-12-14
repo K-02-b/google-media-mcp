@@ -1,6 +1,6 @@
 ---
 name: google-pixel-character
-description: Create or recover pixel-character animation sprite sheets (像素角色、八方向、俯视四方向、走跑待机) with Google Media MCP and the offline pixel CLI. Use ordered character/pose references, pilot approval, extraction, mirroring, and QC.
+description: Create or recover sprite sheets and 512×512 / 1024×1024 transparent single frames (像素角色、高清单帧、八方向、俯视四方向). Use offline nearest-neighbor pixel export for existing art, or HD per-frame generation with ordered character/pose references, pilot approval, and QC.
 ---
 
 # Google Pixel Character

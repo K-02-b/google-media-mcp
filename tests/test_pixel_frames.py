@@ -196,14 +196,36 @@ def test_hd_low_source_is_not_native_even_with_explicit_upscale(tmp_path):
 
 
 def test_magenta_despill_only_changes_fringe():
-    source = Image.new("RGB", (10, 10), pixel_frames.MAGENTA)
+    source = Image.new("RGB", (24, 24), pixel_frames.MAGENTA)
     draw = ImageDraw.Draw(source)
-    draw.rectangle((2, 2, 7, 7), fill=(170, 50, 165))
-    source.putpixel((2, 4), (44, 19, 4))
-    source.putpixel((2, 5), (30, 65, 170))
+    draw.rectangle((2, 2, 21, 21), fill=(210, 42, 165))
+    protected = {
+        (2, 10): (44, 19, 4),  # brown hair
+        (2, 11): (151, 72, 44),  # warm red hair
+        (2, 12): (55, 71, 185),  # blue cloth
+        (2, 13): (84, 47, 152),  # deep blue-violet, weak red excess
+    }
+    for pos, color in protected.items():
+        source.putpixel(pos, color)
     rgba, alpha, keyed = pixel_frames.mask_foreground(source, "ff00ff", 40)
     assert keyed and alpha.getpixel((0, 0)) == 0
-    assert rgba.getpixel((2, 2)) == (122, 50, 117, 255)
-    assert rgba.getpixel((4, 4)) == (170, 50, 165, 255)
-    assert rgba.getpixel((2, 4)) == (44, 19, 4, 255)
-    assert rgba.getpixel((2, 5)) == (30, 65, 170, 255)
+    for x in range(2, 6):
+        r, g, b, a = rgba.getpixel((x, 8))
+        assert min(r, b) - g < 75  # 4 px synthetic bleed, incl. asymmetric compressed colors
+        assert r - b == 45 and a == 255
+    assert rgba.getpixel((6, 8)) == (210, 42, 165, 255)
+    for pos, color in protected.items():
+        assert rgba.getpixel(pos) == color + (255,)
+
+
+def test_magenta_despill_preserves_transparent_png(tmp_path):
+    source = Image.new("RGBA", (12, 12), (255, 0, 255, 0))
+    source.putpixel((3, 3), (255, 0, 255, 91))
+    source.putpixel((3, 4), (192, 40, 160, 255))
+    source.putpixel((4, 4), (255, 0, 255, 255))
+    path = tmp_path / "alpha.png"
+    source.save(path)
+    with Image.open(path) as png:
+        rgba, alpha, keyed = pixel_frames.mask_foreground(png, "ff00ff", 40)
+    assert not keyed and alpha.tobytes() == source.getchannel("A").tobytes()
+    assert rgba.tobytes() == source.tobytes()
