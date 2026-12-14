@@ -3,7 +3,6 @@
 import argparse
 import hashlib
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -12,6 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PIL import Image
+
+from .config import upstream_directory
 
 UPSTREAM = "8cacabad295844f3895642c331fbdcb8c5fbe552"
 MIN_SCALE = 10
@@ -107,16 +108,16 @@ def read_image(path: Path) -> tuple[int, int]:
 
 
 def media_image(path: str) -> Path:
-    from .paths import IMAGE_FORMATS, reference_path
+    from .paths import IMAGE_FORMATS, bare_name, reference_path
 
     local = Path(path).expanduser()
-    if "/" in path and not local.is_absolute():
+    if not bare_name(path) and not local.is_absolute() and not local.drive and not local.root:
         source = local.absolute()
     else:
         try:
             source = reference_path(path)
         except ValueError:
-            if "/" in path or not local.is_file():
+            if not bare_name(path) or not local.is_file():
                 raise
             source = local.absolute()  # retain compatibility with existing CLI invocations
     if source.suffix.lower() not in IMAGE_FORMATS:
@@ -146,7 +147,7 @@ def raw_geometry(path: Path, allow_low_scale: bool, grid: tuple[int, int] = (180
 
 
 def read_result(path: Path) -> dict:
-    result = json.loads(path.read_text(encoding="utf-8"))
+    result = json.loads(path.read_text(encoding="utf-8-sig"))
     if isinstance(result, dict) and "result" in result:
         if result.get("status", "succeeded") != "succeeded":
             raise ValueError("MCP 任务尚未成功。请查询原任务，不要重复提交。")
@@ -222,9 +223,9 @@ def run_upstream(checkout: Path, temp: Path, name: str, *args: str) -> dict:
         "runpy.run_path(sys.argv[0], run_name='__main__')"
     )
     proc = subprocess.run(
-        [sys.executable, "-I", "-c", runner, str(tools / name), *args],
+        [sys.executable, "-I", "-X", "utf8", "-c", runner, str(tools / name), *args],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         timeout=90,
     )
     if name == "assemble_sheet.py" and proc.returncode == 2 and proc.stdout.strip():
@@ -469,11 +470,10 @@ def add_commands(commands) -> None:
         "hd-assemble",
     ):
         cmd = actions.add_parser(action)
-        data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
         cmd.add_argument(
             "--upstream",
             type=Path,
-            default=data_home / "codex-google-media/nb3-pixel-character-craft",
+            default=upstream_directory(),
             help="固定版本的独立 Git 检出或解压目录",
         )
         cmd.add_argument("--project", required=True, type=Path, help="每个角色独立的输出目录")

@@ -13,13 +13,31 @@ from PIL import Image, ImageOps
 
 from .config import AGY, AGY_HOME, AGY_MODEL, BASE, PROXY
 from .paths import destination, reference_path, save
+from .platform_io import WINDOWS
 
 
 def run_agy(*args, timeout=30, workspace=None):
     cfg = AGY_HOME / "settings.json"
-    if cfg.exists() and json.loads(cfg.read_text()).get("modelProvider"):
+    if cfg.exists() and json.loads(cfg.read_text(encoding="utf-8-sig")).get("modelProvider"):
         raise ValueError("检测到自选计费提供方，已停止。仅支持 agy 订阅登录。")
-    env = {k: os.environ[k] for k in ("HOME", "USER", "LOGNAME", "PATH", "LANG") if k in os.environ}
+    names = ("HOME", "USER", "LOGNAME", "PATH", "LANG")
+    if WINDOWS:
+        names += (
+            "SYSTEMROOT",
+            "WINDIR",
+            "USERPROFILE",
+            "USERNAME",
+            "HOMEDRIVE",
+            "HOMEPATH",
+            "APPDATA",
+            "LOCALAPPDATA",
+            "TEMP",
+            "TMP",
+            "PATHEXT",
+        )
+        if AGY.suffix.lower() != ".exe":
+            raise ValueError("Windows 需要原生 agy.exe；请检查 GMM_AGY_PATH。")
+    env = {k: os.environ[k] for k in names if k in os.environ}
     if PROXY:
         env.update(HTTPS_PROXY=PROXY, HTTP_PROXY=PROXY, NO_PROXY="localhost,127.0.0.1,::1")
     with tempfile.TemporaryDirectory(dir=workspace or BASE) as work:
@@ -30,7 +48,8 @@ def run_agy(*args, timeout=30, workspace=None):
                 env=env,
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
-                text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=timeout,
             )
         except subprocess.TimeoutExpired:
@@ -116,7 +135,7 @@ def verified_references(folder, refs):
         log = trace / ".system_generated/logs/transcript.jsonl"
         if not log.is_file():
             continue
-        with log.open() as events:
+        with log.open(encoding="utf-8-sig") as events:
             for line in events:
                 try:
                     for call in json.loads(line).get("tool_calls", []):

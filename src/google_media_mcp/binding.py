@@ -25,12 +25,12 @@ def claim(target, content):
     folder = target.parent
     with tempfile.TemporaryDirectory(dir=folder) as temp:
         draft = Path(temp) / "plan"
-        draft.write_text(content)
+        draft.write_text(content, encoding="utf-8")
         draft.chmod(0o600)
         try:
             target.hardlink_to(draft)
         except FileExistsError:
-            if target.read_text() != content:
+            if target.read_text(encoding="utf-8") != content:
                 raise ValueError("此项目槽位已有不同计划，请使用原计划或新项目。") from None
 
 
@@ -40,7 +40,7 @@ def load(plan_id):
     target = JOBS / "plans" / plan_id
     if not target.is_file():
         raise ValueError("找不到本机计划；请确保 CLI 和 MCP 使用同一数据目录。")
-    record = json.loads(target.read_text())
+    record = json.loads(target.read_text(encoding="utf-8"))
     if identity(record) != plan_id:
         raise ValueError("本机计划记录已改变。")
     return record
@@ -65,7 +65,7 @@ def bound_result(root, slot, task_id, supplied=None):
     if plan["root"] != str(root) or plan["slot"] != slot:
         raise ValueError("任务与本项目、视角、方向或帧不匹配。")
     claim_path = JOBS / "plans" / ("slot-" + identity([str(root), slot]))
-    if claim_path.read_text() != result["plan_id"]:
+    if claim_path.read_text(encoding="utf-8") != result["plan_id"]:
         raise ValueError("任务不属于该槽位的计划。")
     records = result.get("reference_hashes", [])
     if (

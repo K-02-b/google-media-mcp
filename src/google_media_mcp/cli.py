@@ -10,6 +10,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 from .config import AGY, BASE, FAL_KEY, INPUT, KEY, OUTPUT, PROXY, configured, initialize
+from .platform_io import WINDOWS, replace_file
 
 
 def set_key(path: Path) -> None:
@@ -21,13 +22,19 @@ def set_key(path: Path) -> None:
     if not key.isascii() or not key.isprintable() or " " in key or len(key) > 4096:
         raise SystemExit("密钥格式无效，请输入原始值。")
     path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode="w") as tmp:
-        tmp.write(key)
-    os.replace(tmp.name, path)
-    print(f"已安全写入 {path}，文件权限 0600。")
+    with tempfile.TemporaryDirectory(dir=path.parent) as directory:
+        tmp = Path(directory) / "key"
+        tmp.write_text(key, encoding="utf-8")
+        if not WINDOWS:
+            tmp.chmod(0o600)
+        replace_file(tmp, path)
+    print(f"已写入 {path}。" + ("请保持用户目录的访问权限。" if WINDOWS else "文件权限 0600。"))
 
 
 def main() -> None:
+    if WINDOWS and not sys.stdout.isatty():
+        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
     parser = argparse.ArgumentParser(description="Google Media MCP · 本机 stdio 服务")
     parser.add_argument("--version", action="version", version=version("google-media-mcp"))
     commands = parser.add_subparsers(dest="command")
@@ -50,6 +57,7 @@ def main() -> None:
                     "input_dir": str(INPUT),
                     "output_dir": str(OUTPUT),
                     "agy_executable": AGY.is_file() and os.access(AGY, os.X_OK),
+                    "agy_path": str(AGY),
                     "proxy_configured": bool(PROXY),
                     "google_key_configured": configured(KEY),
                     "paid_fallback_configured": configured(FAL_KEY),

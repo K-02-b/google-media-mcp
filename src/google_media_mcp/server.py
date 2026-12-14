@@ -294,7 +294,7 @@ async def google_media_tasks(
             mapping = JOBS / "keys" / task_key(idempotency_key)
             if not mapping.is_file():
                 return []
-            mapped = json.loads(mapping.read_text())["task_id"]
+            mapped = json.loads(mapping.read_text(encoding="utf-8"))["task_id"]
             if expected is not None and read_state(expected)["task_id"] != mapped:
                 return []
             expected = mapped

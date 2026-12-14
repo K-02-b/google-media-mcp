@@ -28,7 +28,7 @@ def cli(*args, code=0):
     proc = subprocess.run(
         [sys.executable, "-m", "google_media_mcp", "pixel", *map(str, args)],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         timeout=35,
     )
     assert proc.returncode == code, proc.stderr or proc.stdout
@@ -60,7 +60,7 @@ def test_full_cycle(upstream, tmp_path, perspective, sources, mirrors, pilot):
         assert plan["reference_images"][0] == str(ref1)
         assert plan["aspect_ratio"] == "4:3"
         assert f"ref2_walk_{direction}_2x4.png" in plan["reference_images"][1]
-        assert plan["output_path"].endswith(f"incoming/{direction}_2x4.png")
+        assert Path(plan["output_path"]).as_posix().endswith(f"incoming/{direction}_2x4.png")
         if direction == "N":
             assert "no eyes or face" in plan["prompt"]
         # Use the pinned CC0 pose card as an ideal synthetic raw, not a claim of cloud generation.

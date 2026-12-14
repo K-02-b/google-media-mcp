@@ -10,22 +10,41 @@ from pathlib import Path
 from PIL import Image
 
 from . import config
+from .platform_io import WINDOWS
 
 IMAGE_FORMATS = {".png": "PNG", ".jpg": "JPEG", ".jpeg": "JPEG", ".webp": "WEBP"}
 
 
+def bare_name(value: str) -> bool:
+    return "/" not in value and "\\" not in value and not Path(value).drive
+
+
 def local_path(value: str, default: Path) -> Path:
+    path = Path(value)
     if (
         not value.strip()
-        or value.endswith("/")
-        or "\\" in value
+        or value.endswith(("/", "\\"))
+        or (not WINDOWS and "\\" in value)
         or any(ord(c) < 32 for c in value)
-        or value.split("/")[-1] in (".", "..")
+        or re.split(r"[/\\]", value)[-1] in (".", "..")
+        or (WINDOWS and value.replace("/", "\\").startswith(("\\\\?\\", "\\\\.\\")))
     ):
         raise ValueError("请指定文件名或含文件名的本机绝对路径。")
-    if "/" not in value:
+    if WINDOWS and any(
+        part.endswith((" ", "."))
+        or re.search(r'[<>:"|?*]', part)
+        or re.match(
+            r"(?i)^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]|CONIN\$|CONOUT\$)(?:\.|$)",
+            part.split(".")[0].rstrip(),
+        )
+        for part in path.parts
+        if part != path.anchor
+    ):
+        raise ValueError("路径包含 Windows 保留名称或字符。")
+    if bare_name(value):
         return default / value
-    path = Path(value).expanduser() if value.startswith("~/") else Path(value)
+    if value.startswith(("~/", "~\\")):
+        path = path.expanduser()
     if not path.is_absolute() or ".." in path.parts:
         raise ValueError("仅支持文件名、~/ 开头的路径或绝对路径。")
     return path
@@ -33,7 +52,7 @@ def local_path(value: str, default: Path) -> Path:
 
 def reference_path(value: str) -> Path:
     src = local_path(value, config.INPUT)
-    if "/" not in value and not os.path.lexists(src):
+    if bare_name(value) and not os.path.lexists(src):
         src = config.OUTPUT / value
     if src.is_symlink() or not src.is_file():
         raise ValueError(f"未找到可用参考图 {value}，请核对输入目录或使用完整文件路径。")
@@ -53,7 +72,11 @@ def destination(value: str | None, kind: str, *, check_available: bool = True) -
         raise ValueError(f"目标已存在，未覆盖，请另选文件名。{path}")
     try:
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if len(os.fsencode(path.name)) > os.pathconf(path.parent, "PC_NAME_MAX"):
+        name_max = 255 if WINDOWS else os.pathconf(path.parent, "PC_NAME_MAX")
+        name_length = (
+            len(path.name.encode("utf-16-le")) // 2 if WINDOWS else len(os.fsencode(path.name))
+        )
+        if name_max > 0 and name_length > name_max:
             raise ValueError("文件名过长，请缩短后再试。")
         with tempfile.TemporaryFile(dir=path.parent):
             pass
@@ -85,14 +108,16 @@ def save(data: bytes, ext: str, name: str | None = None, output_path: str | None
         target = config.OUTPUT / f"{name + '_' if name else ''}{uuid.uuid4().hex}.{ext}"
     elif ext != "wav" and IMAGE_FORMATS[target.suffix.lower()] != IMAGE_FORMATS["." + ext]:
         data = convert_image(data, IMAGE_FORMATS[target.suffix.lower()])
+    created = False
     try:
         with target.open("xb") as stream:
-            try:
-                stream.write(data)
-                stream.flush()
-            except OSError:
-                target.unlink(missing_ok=True)
-                raise
+            created = True
+            stream.write(data)
+            stream.flush()
     except FileExistsError as exc:
         raise ValueError("目标文件已存在，未覆盖。") from exc
+    except OSError:
+        if created:
+            target.unlink(missing_ok=True)
+        raise
     return str(target)

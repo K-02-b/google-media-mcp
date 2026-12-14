@@ -1,4 +1,5 @@
 import json
+import os
 import uuid
 from unittest.mock import Mock
 
@@ -55,7 +56,13 @@ def test_reject_unsafe_reference(tmp_path):
     file = tmp_path / "foo.jpg"
     file.write_bytes(b"invalid")
     link = tmp_path / "link.jpg"
-    link.symlink_to(file)
-    for paths in ([str(link)], [str(file)], ["relative.jpg"], ["a"] * 4):
+    cases = [[str(file)], ["relative.jpg"], ["a"] * 4]
+    try:
+        link.symlink_to(file)
+        cases.append([str(link)])
+    except OSError:
+        if os.name != "nt":
+            raise
+    for paths in cases:
         with pytest.raises(ValueError):
             images.stage_references(paths, tmp_path)

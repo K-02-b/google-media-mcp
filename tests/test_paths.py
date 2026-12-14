@@ -1,5 +1,6 @@
 import asyncio
 import io
+import os
 from pathlib import Path
 from unittest.mock import AsyncMock
 
@@ -12,6 +13,7 @@ from google_media_mcp import config, paths, server
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.setattr(config, "INPUT", tmp_path / "in")
     monkeypatch.setattr(config, "OUTPUT", tmp_path / "out")
     config.INPUT.mkdir()
@@ -65,11 +67,35 @@ def test_protect_existing_file_and_link(tmp_path):
     existing = config.OUTPUT / "test.wav"
     existing.write_bytes(b"original")
     link = tmp_path / "x.wav"
-    link.symlink_to(tmp_path / "broken")
-    for path in ("test.wav", str(link)):
+    cases = ["test.wav"]
+    try:
+        link.symlink_to(tmp_path / "broken")
+        cases.append(str(link))
+    except OSError:
+        if os.name != "nt":
+            raise
+    for path in cases:
         with pytest.raises(ValueError, match="未覆盖"):
             paths.save(b"new", "wav", output_path=path)
     assert existing.read_bytes() == b"original"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows drive and device syntax")
+def test_windows_path_spelling(tmp_path):
+    expected = tmp_path / "中文 目录" / "文件.png"
+    assert paths.local_path(str(expected), tmp_path) == expected
+    assert paths.local_path(expected.as_posix(), tmp_path) == expected
+    assert paths.local_path(r"~\中文 目录\文件.png", tmp_path) == expected
+    for invalid in (
+        r"C:file.png",
+        r"\file.png",
+        r"\\?\C:\file.png",
+        r"NUL.png",
+        r"file.png:stream",
+        r"a\b.png",
+    ):
+        with pytest.raises(ValueError):
+            paths.local_path(invalid, tmp_path)
 
 
 def test_aliases_pass_full_paths(monkeypatch, tmp_path):

@@ -3,6 +3,8 @@
 import asyncio
 import json
 import os
+import shlex
+import subprocess
 import sys
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -156,11 +158,10 @@ async def exercise(params):
 
 
 def test_stdio_reconnect_and_cancel(tmp_path):
-    agy = tmp_path / "fake-agy"
-    agy.write_text("#!/bin/sh\nexec sleep 20\n")
-    agy.chmod(0o700)
+    agy = fake_provider(tmp_path)
     env = {
         "HOME": str(tmp_path),
+        "USERPROFILE": str(tmp_path),
         "GMM_DATA_DIR": str(tmp_path / "data"),
         "GMM_CONFIG_DIR": str(tmp_path / "keys"),
         "GMM_AGY_PATH": str(agy),
@@ -169,6 +170,90 @@ def test_stdio_reconnect_and_cancel(tmp_path):
         command=sys.executable, args=["-I", "-m", "google_media_mcp"], env=env
     )
     asyncio.run(exercise(params))
+
+
+def fake_provider(tmp_path):
+    fixture = Path(__file__).with_name("fake_agy.py")
+    if os.name == "nt":
+        agy = tmp_path / "fake agy.exe"
+        subprocess.run(
+            [
+                "powershell.exe",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                str(Path(__file__).with_name("fake_agy_launcher.ps1")),
+                str(agy),
+                sys.executable,
+                str(fixture),
+            ],
+            check=True,
+            timeout=30,
+        )
+    else:
+        agy = tmp_path / "fake agy"
+        agy.write_text(
+            f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(fixture))} "$@"\n',
+            encoding="utf-8",
+        )
+        agy.chmod(0o700)
+    return agy
+
+
+def test_stdio_complete_and_kill_provider_tree(tmp_path):
+    profile = tmp_path / "中文 用户"
+    profile.mkdir()
+    agy = fake_provider(profile)
+    env = {
+        "HOME": str(profile),
+        "USERPROFILE": str(profile),
+        "GMM_DATA_DIR": str(profile / "数据"),
+        "GMM_CONFIG_DIR": str(profile / "配置"),
+        "GMM_AGY_PATH": str(agy),
+    }
+    params = StdioServerParameters(
+        command=sys.executable, args=["-I", "-m", "google_media_mcp"], env=env
+    )
+    refs = [profile / f"参考 图{i}.jpg" for i in (1, 2)]
+    for path in refs:
+        Image.new("RGB", (30, 30)).save(path)
+    output = profile / "输出 文件" / "成品 图.png"
+
+    async def run():
+        async with session(params) as client:
+            task = await call(
+                client,
+                "google_image",
+                prompt="中文 绘图",
+                reference_images=list(map(str, refs)),
+                aspect_ratio="4:3",
+                output_path=str(output),
+            )
+            state = await call(
+                client, "google_media_task", task_id=task["task_id"], wait_seconds=20
+            )
+            assert state["status"] == "succeeded", state
+            result = state["result"]
+            assert result["references_verified"] and result["output_sha256"] == images.file_sha256(
+                output
+            )
+            task = await call(client, "google_image", prompt="sleep")
+            for _ in range(130):
+                if (profile / "child-started.txt").is_file():
+                    break
+                await asyncio.sleep(0.05)
+            else:
+                pytest.fail("provider descendant never started")
+            await call(client, "google_media_cancel", task_id=task["task_id"])
+            state = await call(
+                client, "google_media_task", task_id=task["task_id"], wait_seconds=10
+            )
+            assert state["status"] == "cancelled", state
+            await asyncio.sleep(4.2)
+            assert not (profile / "not-cancelled.txt").exists()
+
+    asyncio.run(run())
 
 
 def test_concurrent_submission_reuses_active_job(tmp_path, monkeypatch):

@@ -2,6 +2,7 @@
 
 import base64
 import io
+import os
 import wave
 from contextlib import contextmanager
 from unittest.mock import Mock
@@ -100,6 +101,8 @@ def test_fal_guardrails(wav, monkeypatch, state):
     if state == "missing":
         speech.FAL_KEY.unlink()
     if state == "permissions":
+        if os.name == "nt":
+            pytest.skip("Windows uses directory ACLs, not POSIX mode bits")
         speech.FAL_KEY.chmod(0o644)
     outcome = {"timeout": httpx.ReadTimeout("timeout"), "failed": httpx.Response(503)}.get(
         state, httpx.Response(200, json={"audio": {"url": "https://other.example/files/test.wav"}})

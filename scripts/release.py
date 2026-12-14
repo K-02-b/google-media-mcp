@@ -6,7 +6,7 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
 PREFIX = f"google-media-mcp-{VERSION}"
 WHEEL = f"dist/google_media_mcp-{VERSION}-py3-none-any.whl"
 
@@ -21,6 +21,9 @@ def main() -> None:
         "LICENSE",
         "examples/codex.toml",
         "scripts/release.py",
+        "scripts/install-windows.ps1",
+        "tests/fake_agy.py",
+        "tests/fake_agy_launcher.ps1",
         WHEEL,
     ]
     for pattern in [

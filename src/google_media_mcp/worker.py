@@ -11,7 +11,7 @@ from .speech import tts
 if __name__ == "__main__":
     initialize()
     try:
-        kind, params = json.load(sys.stdin)
+        kind, params = json.load(sys.stdin.buffer)
         if kind not in ("tts", "image"):
             raise ValueError("未知任务类型。")
         result = image(**params, work=Path.cwd()) if kind == "image" else tts(**params)

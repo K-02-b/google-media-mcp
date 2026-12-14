@@ -4,7 +4,7 @@
 
 ## 安装
 
-在源码根目录执行 `uv sync --locked --extra pixel`，或在自己的虚拟环境中执行 `python -m pip install 'dist/google_media_mcp-1.4.0-py3-none-any.whl[pixel]'`。`pixel` extra 给 2×4 卡的拆帧和组装提供 NumPy，不是基础 MCP、像素导出或 HD 子命令的必装依赖。
+在源码根目录执行 `uv sync --locked --extra pixel`，或在自己的虚拟环境中执行 `python -m pip install 'dist/google_media_mcp-1.5.0-py3-none-any.whl[pixel]'`。`pixel` extra 给 2×4 卡的拆帧和组装提供 NumPy，不是基础 MCP、像素导出或 HD 子命令的必装依赖。Windows 用户可按 [PowerShell 指南](windows.md) 安装依赖和布置姿势卡。
 
 需要始终使用 [nb3-pixel-character-craft 固定版本](https://github.com/cayden970207/nb3-pixel-character-craft/tree/8cacabad295844f3895642c331fbdcb8c5fbe552)。单独下载该版本的 [ZIP](https://github.com/cayden970207/nb3-pixel-character-craft/archive/8cacabad295844f3895642c331fbdcb8c5fbe552.zip) 并解压，或用 Git 独立检出。保留 `LICENSE`、原始工具和姿势卡目录结构，将含 `LICENSE` 的目录放到 `${XDG_DATA_HOME:-$HOME/.local/share}/codex-google-media/nb3-pixel-character-craft`，或每次用 `--upstream /path/to/nb3` 指定。CLI 按内置 SHA-256 核对该体型的全部单次姿势卡、许可证和实际运行的上游脚本；不要求 `.git`，不下载、不修改上游。请勿把上游目录放进要公开提交的项目。
 

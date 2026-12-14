@@ -4,7 +4,7 @@
 
 通过本机 stdio MCP 在 Codex 中使用 agy 生图和 Gemini 3.8 Flash TTS。图片与语音可并行，提交即返回任务 ID，查询结果可获得文件绝对路径。
 
-**运行环境**　Linux、Python 3.11+。后台队列使用 POSIX 文件锁和进程组。实测环境为 Ubuntu 24.04、Python 3.12。Windows 建议使用 WSL2，并在同一 Linux 环境中运行 Codex、MCP 和 agy。该工程由用户侧独立封装。
+**运行环境**　Linux 或原生 Windows，Python 3.11+。Windows 不需要 WSL 或 Git Bash；参见 [PowerShell 安装、Codex 注册和像素依赖](docs/windows.md)。
 
 ## 快速开始
 
@@ -20,7 +20,7 @@ uv sync --locked --no-dev --python 3.12
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install dist/google_media_mcp-1.4.0-py3-none-any.whl
+.venv/bin/python -m pip install dist/google_media_mcp-1.5.0-py3-none-any.whl
 .venv/bin/google-media-mcp doctor
 ```
 

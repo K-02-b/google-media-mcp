@@ -4,10 +4,17 @@ permissions:
   contents: read
 jobs:
   checks:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       matrix:
+        os: [ubuntu-latest]
         python: ['3.11', '3.12', '3.13']
+        include:
+          - os: windows-latest
+            python: '3.12'
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v7
@@ -17,7 +24,7 @@ jobs:
         run: |
           git init .context/nb3
           git -C .context/nb3 fetch --depth 1 https://github.com/cayden970207/nb3-pixel-character-craft.git 8cacabad295844f3895642c331fbdcb8c5fbe552
-          git -C .context/nb3 checkout --detach FETCH_HEAD
+          git -C .context/nb3 -c core.autocrlf=false checkout --detach FETCH_HEAD
       - run: uv sync --locked --extra pixel --python ${{ matrix.python }}
       - run: uv run --locked ruff check
       - run: uv run --locked ruff format --check
@@ -26,3 +33,19 @@ jobs:
           GMM_TEST_PIXEL_UPSTREAM: ${{ github.workspace }}/.context/nb3
       - run: uv build --wheel
       - run: uv run --locked python scripts/release.py
+      - name: Install Windows release ZIP with PowerShell 5.1
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $Extracted = Join-Path $env:RUNNER_TEMP 'google-media-release'
+          $Install = Join-Path $env:RUNNER_TEMP 'google-media-installed'
+          $env:GMM_DATA_DIR = Join-Path $env:RUNNER_TEMP 'google-media-doctor-data'
+          Expand-Archive -LiteralPath 'dist/google-media-mcp-1.5.0.zip' -DestinationPath $Extracted
+          & (Join-Path $Extracted 'google-media-mcp-1.5.0/scripts/install-windows.ps1') -InstallDir $Install -WithPixel
+          if ((& (Join-Path $Install 'Scripts/google-media-mcp.exe') --version) -ne '1.5.0') { throw 'Wrong installed version' }
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: google-media-mcp-1.5.0
+          path: dist/google-media-mcp-1.5.0.zip
+          if-no-files-found: error

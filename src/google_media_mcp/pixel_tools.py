@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Literal
 
 from . import pixel
-from .config import BASE
+from .config import BASE, upstream_directory
 from .paths import local_path
 
 Perspective = Literal["iso8", "topdown4"]
@@ -78,12 +78,7 @@ def perform(action, project, perspective, archetype, cycle, upstream, options):
     if action == "import" and given.get("raw"):
         given["raw"] = Path(given["raw"])
     if upstream is None:
-        import os
-
-        upstream = (
-            Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
-            / "codex-google-media/nb3-pixel-character-craft"
-        )
+        upstream = upstream_directory()
     project = local_path(project, BASE / "pixel-projects")
     return pixel.execute(
         argparse.Namespace(

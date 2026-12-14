@@ -1,19 +1,16 @@
 """Detached job supervision, one cross-process lock per media type."""
 
-import fcntl
 import hashlib
 import json
-import os
 import re
-import signal
 import subprocess
 import sys
 import tempfile
 import time
 import uuid
-from contextlib import suppress
 
 from .config import BASE, JOBS, initialize
+from .platform_io import detached_options, file_lock, replace_file, worker_tree
 
 ACTIVE = ("queued", "running")
 PENDING = (*ACTIVE, "cancelling")
@@ -21,15 +18,15 @@ PENDING = (*ACTIVE, "cancelling")
 
 def write_state(path, info):
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(info, ensure_ascii=False))
-    tmp.replace(path)
+    tmp.write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
+    replace_file(tmp, path)
 
 
 def read_state(task_id):
     path = JOBS / (uuid.UUID(task_id).hex + ".json")
     if not path.is_file():
         raise ValueError("找不到该任务。")
-    info = json.loads(path.read_text())
+    info = json.loads(path.read_text(encoding="utf-8"))
     if info["status"] in ACTIVE:
         if time.time() - path.stat().st_mtime > 20:
             info.update(status="interrupted", error="任务进程已中断，重试前先检查产物。")
@@ -62,12 +59,11 @@ def states():
 def enqueue(kind, params, idempotency_key=None, validate=None):
     digest = identity([kind, params])
     key = task_key(idempotency_key) if idempotency_key is not None else None
-    with (JOBS / "enqueue.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with file_lock(JOBS / "enqueue.lock"):
         # Key mappings are separate from worker-owned state to avoid lost writes.
         mapping = JOBS / "keys" / key if key else None
         if mapping and mapping.exists():
-            previous = json.loads(mapping.read_text())
+            previous = json.loads(mapping.read_text(encoding="utf-8"))
             if previous["request_hash"] != digest:
                 raise ValueError("idempotency_key 已用于不同请求。")
             return dict(read_state(previous["task_id"]), reused=True), None
@@ -102,7 +98,7 @@ def spawn(kind, params, digest):
             proc = subprocess.Popen(
                 [sys.executable, "-I", "-m", "google_media_mcp.jobs", task_id],
                 cwd=BASE,
-                start_new_session=True,
+                **detached_options(),
                 stdin=data,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
@@ -116,7 +112,7 @@ def spawn(kind, params, digest):
 def supervise(task_id):
     path = JOBS / (uuid.UUID(task_id).hex + ".json")
     stop = path.with_suffix(".cancel")
-    info = json.loads(path.read_text())
+    info = json.loads(path.read_text(encoding="utf-8"))
     kind = info["kind"]
 
     def cancelled():
@@ -126,18 +122,11 @@ def supervise(task_id):
             path.touch()
 
     try:
-        params = json.load(sys.stdin)
+        params = json.load(sys.stdin.buffer)
         with (
-            (JOBS / (kind + ".lock")).open("a") as lock,
+            file_lock(JOBS / (kind + ".lock"), cancelled),
             tempfile.TemporaryDirectory(dir=BASE) as work,
         ):
-            while True:
-                cancelled()
-                try:
-                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    break
-                except BlockingIOError:
-                    time.sleep(0.15)
             cancelled()
             info.update(status="running", started=time.time())
             write_state(path, info)
@@ -145,13 +134,13 @@ def supervise(task_id):
             proc = subprocess.Popen(
                 [sys.executable, "-I", "-m", "google_media_mcp.worker"],
                 cwd=work,
-                start_new_session=True,
+                **detached_options(),
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
             )
             payload = json.dumps([kind, params]).encode()
-            try:
+            with proc, worker_tree(proc):
                 while True:
                     cancelled()
                     if time.monotonic() >= deadline:
@@ -161,11 +150,6 @@ def supervise(task_id):
                         break
                     except subprocess.TimeoutExpired:
                         payload = None
-            finally:
-                if proc.poll() is None:
-                    with suppress(ProcessLookupError):
-                        os.killpg(proc.pid, signal.SIGKILL)
-                    proc.wait()
             data = json.loads(raw)
             if "result" in data:
                 data["result"]["task_id"] = task_id

@@ -43,7 +43,7 @@ def test_export_legacy_sheet_and_preserve_failed_qc(tmp_path):
         assert report["frameSize"] == [size, size] and report["addsDetail"] is False
         assert report["fps"] == 9 and report["footPivot"] == [size // 2, round(size * 40 / 48)]
         root = Path(report["output"])
-        assert json.loads((root / "manifest.json").read_text()) == report
+        assert json.loads((root / "manifest.json").read_text(encoding="utf-8")) == report
         assert report["frames"] == [
             {"direction": "SW", "frame": 2, "path": "SW/02.png", "mirroredFrom": "SE"}
         ]
@@ -69,7 +69,7 @@ def test_hd_plan_order_and_exact_crop(request, tmp_path, monkeypatch):
         assert plan == cli("hd-plan", *cmd)
         assert plan["aspect_ratio"] == "1:1" and f"pose {frame_num}" in plan["prompt"]
         assert plan["reference_images"][0] == str(ref)
-        assert plan["output_path"].endswith(f"incoming/SE_{frame_num:02}.png")
+        assert Path(plan["output_path"]).as_posix().endswith(f"incoming/SE_{frame_num:02}.png")
         with (
             Image.open(plan["reference_images"][1]) as pose,
             Image.open(

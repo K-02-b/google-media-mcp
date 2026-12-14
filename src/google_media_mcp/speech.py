@@ -37,7 +37,7 @@ def limit_reason(response):
 def fal_tts(text, style, voice, reason, output_path=None):
     if not fal_configured():
         raise ValueError(f"Google 超限 ({reason})，未配置可用的 fal.ai 密钥，未发送付费请求。")
-    key = FAL_KEY.read_text().strip()
+    key = FAL_KEY.read_text(encoding="utf-8-sig").strip()
     if not key or not key.isascii() or not key.isprintable() or " " in key:
         raise ValueError("fal.ai 密钥格式错误，未发送请求。")
     destination(output_path, "tts")
@@ -104,7 +104,7 @@ def tts(
     destination(output_path, "tts")
     if not configured(KEY):
         raise ValueError("语音未启用。请配置 Google AI Studio 专用密钥并自行确认结算档位。")
-    key = KEY.read_text().strip()
+    key = KEY.read_text(encoding="utf-8-sig").strip()
     if not key or not key.isascii() or not key.isprintable():
         raise ValueError("语音专用密钥无效。")
     part = {"type": "text", "text": text}
