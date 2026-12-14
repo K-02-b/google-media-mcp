@@ -20,7 +20,7 @@ uv sync --locked --no-dev --python 3.12
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install dist/google_media_mcp-1.2.0-py3-none-any.whl
+.venv/bin/python -m pip install dist/google_media_mcp-1.3.0-py3-none-any.whl
 .venv/bin/google-media-mcp doctor
 ```
 
@@ -87,6 +87,8 @@ $google-tts 用 Charon 读“今天的海面很平静”，保存到 /home/me/�
 可选的第三个 Skill `$google-pixel-character` 可单独安装，不依赖其他两个 Skill。它用现有 `google_image` 做有序双图参考，离线导入、拆帧、逐格镜像和质检，不新增 MCP 工具。先看[安装、试片和断点恢复](docs/pixel-character.md)。
 
 如果使用相同的 agy 订阅路径，建议先试 `chibi_32`：实测返回 1152×864 时，它达到 11.08×，通过了 10× 的拆帧门槛；同样的尺寸用于默认 `studio_64` 只有 6.4×，只能预览。实际尺寸由生成器决定，不保证 1152×864 或 2K；先做一张试片，以实际文件为准。
+
+需要 512×512 或 1024×1024 的透明单帧时，可用 `pixel export` 从已有像素图集批量最近邻放大（不会增加细节）；需要重画细节时，用 [HD 逐帧模式](docs/pixel-character.md#hd-模式逐帧生成并离线整理)，先确认试片和生图次数，同一张原图可以导出两个尺寸。
 
 单独文件名从默认输入目录读取，找不到时查默认输出目录。输出只写文件名时保存到默认输出目录。也可以直接给含文件名的绝对路径或 `~/` 路径。输出不会覆盖已有文件。用 `doctor` 或 `google_media_status` 可查两个目录。
 

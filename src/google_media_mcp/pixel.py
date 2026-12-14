@@ -106,6 +106,25 @@ def read_image(path: Path) -> tuple[int, int]:
         return image.size
 
 
+def media_image(path: str) -> Path:
+    from .paths import IMAGE_FORMATS, reference_path
+
+    local = Path(path).expanduser()
+    if "/" in path and not local.is_absolute():
+        source = local.absolute()
+    else:
+        try:
+            source = reference_path(path)
+        except ValueError:
+            if "/" in path or not local.is_file():
+                raise
+            source = local.absolute()  # retain compatibility with existing CLI invocations
+    if source.suffix.lower() not in IMAGE_FORMATS:
+        raise ValueError("图片扩展名须为 PNG、JPG、JPEG 或 WebP。")
+    read_image(source)
+    return source.resolve()
+
+
 def raw_geometry(path: Path, allow_low_scale: bool, grid: tuple[int, int] = (180, 135)) -> dict:
     width, height = read_image(path)
     sx, sy = width / grid[0], height / grid[1]
@@ -319,6 +338,7 @@ def assemble(checkout: Path, root: Path, perspective: str, cycle: str, arch: str
             cycle=cycle,
             recommendedFps=FPS[cycle],
             footPivot=[spec.cell // 2, spec.foot_y],
+            sheetSha256=digest(output),
             extraction=directions,
             technicalPass=bool(report["qc"]["pass"])
             and all(qc["technicalPass"] for qc in directions.values()),
@@ -335,8 +355,12 @@ def execute(args: argparse.Namespace) -> dict:
     project = args.project.expanduser().resolve()
     arch = args.archetype
     spec = ARCHETYPES[arch]
-    validate_checkout(checkout, project, arch)
     root = checked_child(project, arch, args.perspective, args.cycle)
+    if args.action == "export" or args.action.startswith("hd-"):
+        from .pixel_frames import execute_frames
+
+        return execute_frames(args, checkout, project, root)
+    validate_checkout(checkout, project, arch)
     if args.action == "assemble":
         return assemble(checkout, root, args.perspective, args.cycle, arch)
     direction = args.direction
@@ -351,11 +375,7 @@ def execute(args: argparse.Namespace) -> dict:
     original = checked_child(raw_dir, "original")
     incoming = checked_child(root, "incoming", f"{direction}_2x4.png")
     if args.action == "plan":
-        ref1 = args.ref1.expanduser().absolute()
-        if ref1.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}:
-            raise ValueError("--ref1 扩展名须为 PNG、JPG、JPEG 或 WebP。")
-        read_image(ref1)
-        ref1 = ref1.resolve()
+        ref1 = media_image(args.ref1)
         if ref1 == card or digest(ref1) == digest(card):
             raise ValueError("角色参考图不能与姿势卡相同。")
         if original.exists() or incoming.exists():
@@ -365,7 +385,10 @@ def execute(args: argparse.Namespace) -> dict:
         return extract(checkout, root, direction, card, args.allow_low_scale, arch)
     # Import is explicit. Publish the original + receipt together, without replacing either.
     result = read_result(args.result.expanduser()) if args.result else None
-    raw = args.raw.expanduser() if args.raw else incoming
+    raw = incoming
+    if args.raw:
+        candidate = args.raw.expanduser()
+        raw = media_image(str(candidate)) if candidate.name == str(candidate) else candidate
     if result:
         raw = Path(result["path"])
     if original.exists() and not args.raw and not result:
@@ -410,9 +433,21 @@ def execute(args: argparse.Namespace) -> dict:
 
 
 def add_commands(commands) -> None:
+    from .pixel_frames import add_frame_options
+
     pixel = commands.add_parser("pixel", help="离线拆帧、镜像和质检（不发起生图）")
     actions = pixel.add_subparsers(dest="action", required=True)
-    for action in ("plan", "import", "extract", "assemble"):
+    for action in (
+        "plan",
+        "import",
+        "extract",
+        "assemble",
+        "export",
+        "hd-plan",
+        "hd-import",
+        "hd-render",
+        "hd-assemble",
+    ):
         cmd = actions.add_parser(action)
         data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
         cmd.add_argument(
@@ -425,16 +460,17 @@ def add_commands(commands) -> None:
         cmd.add_argument("--archetype", default="studio_64", choices=ARCHETYPES)
         cmd.add_argument("--perspective", required=True, choices=CANONICAL)
         cmd.add_argument("--cycle", default="walk", choices=FPS)
-        if action != "assemble":
+        if action in {"plan", "import", "extract"}:
             cmd.add_argument("--direction", required=True, choices=CANONICAL["iso8"])
         if action == "plan":
-            cmd.add_argument("--ref1", required=True, type=Path)
+            cmd.add_argument("--ref1", required=True)
         if action == "import":
             raw = cmd.add_mutually_exclusive_group()
             raw.add_argument("--raw", type=Path, help="已有原图（双参考未核实）")
             raw.add_argument("--result", type=Path, help="保存的 MCP 成功任务 JSON")
         if action in {"import", "extract"}:
             cmd.add_argument("--allow-low-scale", action="store_true", help="仅探索；QC 仍不通过")
+        add_frame_options(cmd, action)
 
 
 def run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:

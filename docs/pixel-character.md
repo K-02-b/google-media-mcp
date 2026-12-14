@@ -4,7 +4,7 @@
 
 ## 安装
 
-在源码根目录执行 `uv sync --locked --extra pixel`，或在自己的虚拟环境中执行 `python -m pip install 'dist/google_media_mcp-1.2.0-py3-none-any.whl[pixel]'`。`pixel` extra 给离线拆帧和组装提供 NumPy，不是基础 MCP 的必装依赖。
+在源码根目录执行 `uv sync --locked --extra pixel`，或在自己的虚拟环境中执行 `python -m pip install 'dist/google_media_mcp-1.3.0-py3-none-any.whl[pixel]'`。`pixel` extra 给旧版 2×4 卡的拆帧和组装提供 NumPy，不是基础 MCP、像素导出或 HD 子命令的必装依赖。
 
 需要始终使用 [nb3-pixel-character-craft 固定版本](https://github.com/cayden970207/nb3-pixel-character-craft/tree/8cacabad295844f3895642c331fbdcb8c5fbe552)。单独下载该版本的 [ZIP](https://github.com/cayden970207/nb3-pixel-character-craft/archive/8cacabad295844f3895642c331fbdcb8c5fbe552.zip) 并解压，或用 Git 独立检出。保留 `LICENSE`、原始工具和姿势卡目录结构，将含 `LICENSE` 的目录放到 `${XDG_DATA_HOME:-$HOME/.local/share}/codex-google-media/nb3-pixel-character-craft`，或每次用 `--upstream /path/to/nb3` 指定。CLI 按内置 SHA-256 核对该体型的全部单次姿势卡、许可证和实际运行的上游脚本；不要求 `.git`，不下载、不修改上游。请勿把上游目录放进要公开提交的项目。
 
@@ -59,6 +59,44 @@ CLI 保留原图字节和导入记录，按 `<project>/<体型>/<视角>/<动作
 
 结果为 `out/walk.png` 和 `out/walk.meta.json`；每行 8 格、逐帧水平镜像而不颠倒播放序列。建议 walk 9 FPS、run 12 FPS、idle 6 FPS，使用最近邻采样。行序和锚点在元数据中，见[上游引擎导入指南](https://github.com/cayden970207/nb3-pixel-character-craft/blob/8cacabad295844f3895642c331fbdcb8c5fbe552/references/engine-import-guide.md)。
 
+## 像素模式：批量导出透明单帧
+
+已有 `pixel assemble` 图集即可离线导出，无需上游依赖目录或模型。默认导出所有方向和帧，也可重复使用 `--direction` 或 `--frame` 选子集（帧号 1–8）。
+
+```bash
+"$pixel_cli" pixel export "${pixel_args[@]}" --size 512
+"$pixel_cli" pixel export "${pixel_args[@]}" --size 1024
+"$pixel_cli" pixel export "${pixel_args[@]}" --scale 4 --direction SE --frame 1
+```
+
+结果如 `exports/512px/S/01.png`，附带 `manifest.json`，包括源图集及其 SHA-256、原 QC、缩放锚点和 FPS。`--scale` 为正整数且限制边长 4096；指定精确尺寸时，cozy_48 到 512/1024 即使不是整数倍仍使用最近邻，像素块宽度可能不等。不会补充细节或把预览变成合格源图。原 QC 失败时照常保存预览，退出 3。不会覆盖已有导出目录。
+
+## HD 模式：逐帧生成并离线整理
+
+HD 同样支持三体型、两视角和 `walk`/`run`/`idle`。先定稿一张清晰、细节足够的高清角色图，所有帧复用同一张图，避免画风、比例或服饰漂移。先做一张试片，确认角色、动作和实际分辨率；不要默认跑整套。已有合适的 1:1 原图则直接导入，CLI 不会扣生图额度。
+
+```bash
+"$pixel_cli" pixel hd-plan "${pixel_args[@]}" --direction SE --frame 1 --ref1 /绝对路径/hero-hd.png
+# 用户批准后，才把输出 JSON 传给现有 google_image，完成后保存 google_media_task JSON。
+"$pixel_cli" pixel hd-import "${pixel_args[@]}" --direction SE --frame 1 --result /绝对路径/task.json
+"$pixel_cli" pixel hd-render "${pixel_args[@]}" --direction SE --frame 1 --size 512
+"$pixel_cli" pixel hd-render "${pixel_args[@]}" --direction SE --frame 1 --size 1024
+```
+
+`hd-plan` 从固定版本已校验的姿势卡裁出指定帧（上排 1–4、下排 5–8），不拉伸，原样居中铺在品红色方形底上。输出 JSON 请求 `1:1`，参考按 `[定稿角色图, 单帧姿势图]` 传入，不发送尺寸或指定生成模型。`--ref1` 和 `hd-import --raw` 可用本机绝对路径或单独文件名；单独文件名按 MCP 规则先查默认输入，再查默认输出。若 Codex shell 和 MCP 的 `GMM_DATA_DIR`、`GMM_INPUT_DIR` 或 `GMM_OUTPUT_DIR` 设置不同，用 `google_media_status` 查询 MCP 目录后传绝对路径，或先让两侧设置一致。`--result` 接收完整成功任务 JSON 或内部 `result`，检查双参考验证、比例和实际尺寸；未提供时可用 `--raw`，或让 `hd-import` 读取计划中的 `hd/incoming/SE_01.png`，此时参考验证记为未知。
+
+原始字节保存到 `hd/raw/SE_01/original`。渲染默认将纯品红背景变透明，并仅在前景边缘抑制明显的品红溢色；等比缩放且不放大前景，保持边距，并将前景下边界与固定脚底锚点对齐。单帧结果如 `hd/frames/512/SE_01/frame.png`，同目录 `qc.json` 记录原尺寸、边界、实际缩放及质检。可用 `--background 00ff00` 换背景键色或 `--background none` 保留已有透明度；`--tolerance 0..64` 调整去色范围。注意键色附近的服饰颜色也可能被去掉，背景不均、残留或脚部遮挡需要目检。
+
+例如 768×768 原图可无放大输出 512，但导出的 1024 即使只是透明留边也不算原生 1024，QC 会失败。`--allow-upscale` 仅允许预览时放大前景，报告如实标记放大，技术 QC 不通过时保存诊断文件并退出 3。达到目标原图尺寸不代表角色真有同等细节；检查内容、比例和动作后再决定是否复用。原图、渲染和图集不覆盖，重复渲染同一帧同一参数可直接恢复；换试验请用新项目。
+
+只要单帧不需要跑整套。全套按已批准的范围串行调用：`iso8` 5 个源方向 × 8 帧，最多 40 次；`topdown4` 3 个源方向 × 8 帧，最多 24 次（均不含新角色图）。逐张等原任务完成，先导入再做下一帧，绝不自动重发。所有源方向的 8 帧已针对同一尺寸渲染后运行：
+
+```bash
+"$pixel_cli" pixel hd-assemble "${pixel_args[@]}" --size 1024
+```
+
+组装沿用像素模式行序，自动逐帧镜像，不反转时间顺序。图集和带单帧矩形坐标、FPS、锚点及来源 QC 的 `manifest.json` 位于 `hd/atlases/1024/`。`iso8` 的 1024 图集为 8192×8192，RGBA 画布本身约 256 MiB，另需编码缓冲和单帧内存；内存或引擎纹理尺寸受限时，选 512 或直接使用单帧。HD QC 不判断姿势是否正确，也不替代动画目检。
+
 ## 许可证与验证
 
 本项目是 AGPL-3.0-only；上游独立依赖按[上游许可证](https://github.com/cayden970207/nb3-pixel-character-craft/blob/8cacabad295844f3895642c331fbdcb8c5fbe552/LICENSE) 分别许可：`tools/` 为 MIT，`mannequins/` 姿势卡为 CC0-1.0。上游文件、生成图和 `starters/` 都不随本项目源码、wheel 或 ZIP 再分发；`starters/` 未在该固定版本许可证的资产清单中明确授权再分发。
@@ -72,3 +110,7 @@ GitHub Actions 固定上游版本，用 CC0 卡作为可重复的离线输入跑
 **`chibi_32 topdown4 walk`：整体技术质检通过。** 对 104×78 网格而言，实测为 **11.08×**。三张原图分别经 `import --result`、`extract` 和 `assemble`，由 `S/E/N` 加逐帧镜像的 `W` 组成 256×128 RGBA 图集，共 32 帧（每帧 32×32）。`technicalPass=true`、`qc.pass=true`，退出码 0；空帧、触边和浮脚均为 0。最大上下起伏 2 px、头部中心偏移 1 px，头部像素变化 35.66%，仍有头部像素抖动提示，需要目检。
 
 **`studio_64 iso8 walk`：已产出预览，整体技术质检不通过。** `S/SE/E/NE/N` 五张图对 180×135 网格而言为 **6.4×**，默认 `import` 拒绝并退出 2。对 `import` 和 `extract` 显式使用 `--allow-low-scale` 后，组装得到 512×512 透明 PNG（含三个镜像方向，共 64 帧），与直接运行固定版上游拆帧、组装的结果逐像素一致，均未稳定化或手工修图。上游组装报告 `qc.pass=true`，空帧、裁切均为 0，`floatingFootRows=[]`；最大上下起伏 3 px、颈部剪切 2 px、头部中心抖动 2 px、头部像素变化 33.81%。因未达 10×，v1.2.0 总体报告为 `technicalPass=false`，组装退出码 3。
+
+### HD 两帧试片
+
+用已有 v1.2.0 MCP 的 `google_image` 和 agy 订阅路径（`useG1Credits=false`），以相同的裁切规则制作 `studio_64 iso8 walk` 的东南向第 1、5 帧姿势图（804×804、816×816）。首次请求返回 503，确认没有产物后手动重试。两张成图原始尺寸均为 **1024×1024**，双参考顺序均已验证，`aspect_ratio_matched=true`。第 1 帧参考原像素角色图；第 5 帧复用高清第 1 帧作为角色参考。两张图内角色可见区域分别约高 920、877 px，发型和服装配色接近，姿势有变化。这只验证两帧生成，不代表完整动画通过，也不保证后续输出尺寸。
