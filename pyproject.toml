@@ -1,0 +1,37 @@
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[project]
+name = "google-media-mcp"
+version = "1.1.0"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
+description = "Local stdio MCP for agy images and Gemini speech with optional fal.ai fallback"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["httpx>=0.28,<0.30", "mcp>=1.26,<2", "pillow>=12,<14"]
+classifiers = [
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+]
+
+[project.urls]
+Repository = "https://github.com/K-02-b/google-media-mcp"
+
+[project.scripts]
+google-media-mcp = "google_media_mcp.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "ruff>=0.14,<1"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B", "SIM", "RUF100"]

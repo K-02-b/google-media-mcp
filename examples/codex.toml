@@ -1,0 +1,16 @@
+# 将路径替换成实际安装路径，然后合并到 ~/.codex/config.toml。
+# 如已存在同名配置，请修改原段，避免重复声明。
+[mcp_servers.google_media]
+command = "/absolute/path/to/google-media-mcp/.venv/bin/google-media-mcp"
+startup_timeout_sec = 20
+tool_timeout_sec = 60
+
+# 需要代理或非默认目录时，取消下方对应行注释，路径使用绝对路径。
+#[mcp_servers.google_media.env]
+#GMM_PROXY = "http://127.0.0.1:7890"
+#GMM_AGY_PATH = "/absolute/path/to/agy"
+#GMM_AGY_MODEL = "gemini-4-hydrogen-low"
+#GMM_CONFIG_DIR = "/absolute/path/to/private-keys"
+#GMM_DATA_DIR = "/absolute/path/to/private-data"
+#GMM_INPUT_DIR = "/absolute/path/to/input"
+#GMM_OUTPUT_DIR = "/absolute/path/to/output"

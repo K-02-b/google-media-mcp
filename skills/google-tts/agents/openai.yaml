@@ -1,0 +1,4 @@
+interface:
+  display_name: "Google 语音"
+  short_description: "使用 Gemini 和可选音色朗读文本，按文件名或完整路径保存 WAV"
+  default_prompt: "请用 $google-tts 以 Charon 音色朗读“欢迎收听”，保存为 旁白.wav。"

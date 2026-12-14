@@ -1,0 +1,4 @@
+interface:
+  display_name: "Google 生图"
+  short_description: "使用 agy 生成、编辑和合成参考图，保存到指定的本机路径"
+  default_prompt: "请用 $google-image 参考 花.jpg 生成一张横版插画，保存为 封面.png。"
