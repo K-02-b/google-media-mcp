@@ -15,6 +15,7 @@ build/
 *.log
 jobs/
 output/
+pixel_chars/
 *.wav
 *.zip
 *.whl

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Google Pixel Character"
+  short_description: "试片、拆帧、镜像组装和像素角色质检"
+  default_prompt: "使用 $google-pixel-character。先确认视角、体型、角色参考和试片范围，未经确认不要生图。"

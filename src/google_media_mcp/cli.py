@@ -34,7 +34,13 @@ def main() -> None:
     commands.add_parser("doctor", help="本机配置检查，不发起网络请求")
     keys = commands.add_parser("set-key", help="交互式保存密钥。配置 fal 后 429 会触发付费调用")
     keys.add_argument("provider", choices=["google", "fal"])
+    from . import pixel
+
+    pixel.add_commands(commands)
     args = parser.parse_args()
+    if args.command == "pixel":
+        pixel.run(args, parser)
+        return
     initialize()
     if args.command == "doctor":
         print(

@@ -1,6 +1,6 @@
 # Google Media MCP
 
-[AGPL-3.0-only](LICENSE) · [工具用法](docs/usage.md) · [Codex 配置](examples/codex.toml)
+[AGPL-3.0-only](LICENSE) · [工具用法](docs/usage.md) · [像素角色集成](docs/pixel-character.md) · [Codex 配置](examples/codex.toml)
 
 通过本机 stdio MCP 在 Codex 中使用 agy 生图和 Gemini 3.8 Flash TTS。图片与语音可并行，提交即返回任务 ID，查询结果可获得文件绝对路径。
 
@@ -20,7 +20,7 @@ uv sync --locked --no-dev --python 3.12
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install dist/google_media_mcp-1.1.0-py3-none-any.whl
+.venv/bin/python -m pip install dist/google_media_mcp-1.2.0-py3-none-any.whl
 .venv/bin/google-media-mcp doctor
 ```
 
@@ -69,7 +69,7 @@ codex mcp add google_media --env GMM_PROXY=http://127.0.0.1:7890 -- "$PWD/.venv/
 
 ### 3. 安装 Codex Skills
 
-在源码或解压包根目录运行以下命令，将两个 Skill 安装到当前用户。若存在同名目录，请先确认是否需要更新。Skill 依赖上一步注册的 MCP。
+在源码或解压包根目录运行以下命令，将两个基础 Skill 安装到当前用户。若存在同名目录，请先确认是否需要更新。Skill 依赖上一步注册的 MCP。
 
 ```bash
 skill_dir="${CODEX_HOME:-$HOME/.codex}/skills"
@@ -83,6 +83,8 @@ cp -Rn skills/google-image skills/google-tts "$skill_dir/"
 $google-image 参考 花.jpg 和 /home/me/海.png，生成 16:9 海报，保存为 封面.png
 $google-tts 用 Charon 读“今天的海面很平静”，保存到 /home/me/旁白.wav
 ```
+
+可选的第三个 Skill `$google-pixel-character` 可单独安装，不依赖其他两个 Skill。它用现有 `google_image` 做有序双图参考，离线导入、拆帧、逐格镜像和质检，不新增 MCP 工具。先看[安装、试片和断点恢复](docs/pixel-character.md)。
 
 单独文件名从默认输入目录读取，找不到时查默认输出目录。输出只写文件名时保存到默认输出目录。也可以直接给含文件名的绝对路径或 `~/` 路径。输出不会覆盖已有文件。用 `doctor` 或 `google_media_status` 可查两个目录。
 

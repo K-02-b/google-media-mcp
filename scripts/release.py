@@ -19,13 +19,13 @@ def main() -> None:
         "uv.lock",
         "README.md",
         "LICENSE",
-        "docs/usage.md",
         "examples/codex.toml",
         "scripts/release.py",
         WHEEL,
     ]
     for pattern in [
         "src/google_media_mcp/*.py",
+        "docs/*.md",
         "tests/test_*.py",
         "skills/*/SKILL.md",
         "skills/*/agents/openai.yaml",

@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "google-media-mcp"
-version = "1.1.0"
+version = "1.2.0"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 description = "Local stdio MCP for agy images and Gemini speech with optional fal.ai fallback"
@@ -21,6 +21,9 @@ Repository = "https://github.com/K-02-b/google-media-mcp"
 
 [project.scripts]
 google-media-mcp = "google_media_mcp.cli:main"
+
+[project.optional-dependencies]
+pixel = ["numpy>=2.2,<3"]
 
 [dependency-groups]
 dev = ["pytest>=8,<10", "ruff>=0.14,<1"]
