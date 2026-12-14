@@ -131,6 +131,7 @@ def worker_tree(proc):
     """Attach while the worker is blocked on stdin, before it can spawn children."""
     if WINDOWS:
         job = kernel.CreateJobObjectW(None, None)
+        assigned = False
         try:
             if not job:
                 raise ctypes.WinError(ctypes.get_last_error())
@@ -142,11 +143,14 @@ def worker_tree(proc):
                 raise ctypes.WinError(ctypes.get_last_error())
             if not kernel.AssignProcessToJobObject(job, int(proc._handle)):
                 raise ctypes.WinError(ctypes.get_last_error())
+            assigned = True
             yield
         finally:
             if job:
                 kernel.CloseHandle(job)
-            if proc.poll() is None:
+            # Closing an assigned job already starts termination. Calling TerminateProcess
+            # again races Windows teardown and can hide the original cancellation exception.
+            if not assigned and proc.poll() is None:
                 proc.kill()
     else:
         try:
